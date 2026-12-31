@@ -1,0 +1,63 @@
+import { Archivo_500Medium } from '@expo-google-fonts/archivo/500Medium';
+import { Archivo_700Bold } from '@expo-google-fonts/archivo/700Bold';
+import { Archivo_800ExtraBold } from '@expo-google-fonts/archivo/800ExtraBold';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { useFonts } from 'expo-font';
+import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import * as SystemUI from 'expo-system-ui';
+import { useEffect, type ReactNode } from 'react';
+import { useColorScheme, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { OverlayProvider } from '../components/overlays';
+import { T } from '../components/ui';
+import { DataProvider, useData } from '../lib/data';
+import { ThemeContext, themes } from '../theme';
+
+void SplashScreen.preventAutoHideAsync();
+
+function Themed({ children }: { children: ReactNode }) {
+  const system = useColorScheme();
+  const { settings } = useData();
+  const theme = themes[(settings.theme === 'system' ? system : settings.theme) === 'dark' ? 'dark' : 'light'];
+  useEffect(() => {
+    void SystemUI.setBackgroundColorAsync(theme.bg);
+    void SplashScreen.hideAsync();
+  }, [theme]);
+  return (
+    <ThemeContext.Provider value={theme}>
+      <StatusBar style={theme.dark ? 'light' : 'dark'} />
+      <OverlayProvider>{children}</OverlayProvider>
+    </ThemeContext.Provider>
+  );
+}
+
+function Startup({ error }: { error: Error | null }) {
+  useEffect(() => { if (error) void SplashScreen.hideAsync(); }, [error]);
+  if (!error) return null;
+  return (
+    <View style={{ flex: 1, justifyContent: 'center', padding: 24, gap: 12, backgroundColor: '#FFF' }}>
+      <T v="title">Your data could not be opened</T>
+      <T>{error.message}</T>
+      <T tone="soft">Nothing was deleted. Close the app and open it again. If this keeps happening, free up some storage.</T>
+    </View>
+  );
+}
+
+export default function RootLayout() {
+  const [ready, fontError] = useFonts({ Archivo_500Medium, Archivo_700Bold, Archivo_800ExtraBold, ...MaterialCommunityIcons.font });
+  if (!ready && !fontError) return null;
+  return (
+    <SafeAreaProvider>
+      <DataProvider fallback={(error) => <Startup error={error} />}>
+        <Themed>
+          <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="scan" options={{ animation: 'fade' }} />
+          </Stack>
+        </Themed>
+      </DataProvider>
+    </SafeAreaProvider>
+  );
+}

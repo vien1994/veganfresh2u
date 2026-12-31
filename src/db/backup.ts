@@ -1,0 +1,38 @@
+import { migrate, SCHEMA_VERSION } from './schema';
+import type { Db, SqlValue } from './types';
+
+// Parents before children, so foreign keys hold while restoring.
+const TABLES = [
+  'settings', 'foods', 'log_entries', 'exercises', 'routines', 'routine_exercises', 'workouts', 'workout_exercises', 'sets', 'body_weights',
+] as const;
+
+type Row = Record<string, SqlValue>;
+type Backup = { app: 'tare'; version: number; exportedAt: string; tables: Record<string, Row[]> };
+
+export async function exportBackup(db: Db): Promise<string> {
+  const tables: Backup['tables'] = {};
+  for (const t of TABLES) tables[t] = await db.getAllAsync<Row>(`SELECT * FROM ${t}`, []);
+  // The USDA key is a credential. It does not belong in a file people pass around.
+  tables.settings = tables.settings!.filter((r) => r.key !== 'usdaKey');
+  return JSON.stringify({ app: 'tare', version: SCHEMA_VERSION, exportedAt: new Date().toISOString(), tables } satisfies Backup);
+}
+
+/** Replaces everything. If any row fails, nothing changes. */
+export async function importBackup(db: Db, json: string): Promise<void> {
+  let data: Backup;
+  try { data = JSON.parse(json); } catch { throw new Error('That file is not a Tare backup.'); }
+  if (data?.app !== 'tare' || typeof data.tables !== 'object' || data.tables == null) throw new Error('That file is not a Tare backup.');
+  if (data.version !== SCHEMA_VERSION) throw new Error('That backup comes from a different version of the app.');
+  await db.withTransactionAsync(async () => {
+    const key = await db.getFirstAsync<{ value: string }>("SELECT value FROM settings WHERE key = 'usdaKey'", []);
+    for (const t of [...TABLES].reverse()) await db.runAsync(`DELETE FROM ${t}`, []);
+    for (const t of TABLES) {
+      // Column names come from this database, never from the file.
+      const columns = (await db.getAllAsync<{ name: string }>(`PRAGMA table_info(${t})`, [])).map((c) => c.name);
+      const sql = `INSERT INTO ${t}(${columns.join(',')}) VALUES(${columns.map(() => '?').join(',')})`;
+      for (const row of data.tables[t] ?? []) await db.runAsync(sql, columns.map((c) => row[c] ?? null));
+    }
+    if (key) await db.runAsync("INSERT OR REPLACE INTO settings(key, value) VALUES('usdaKey', ?)", [key.value]);
+  });
+  await migrate(db); // re-adds built-in exercises an older backup lacks
+}

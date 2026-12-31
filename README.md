@@ -1,70 +1,58 @@
-# Getting Started with Create React App
+# Tare
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+Workout and nutrition tracker for Android. Expo SDK 58, React Native, TypeScript, SQLite. No account and no server: data stays on the phone.
 
-## Available Scripts
+## Run it
 
-In the project directory, you can run:
+Needs Node 22.13+.
 
-### `npm start`
+```sh
+npm install
+npx expo start          # open in Expo Go on your phone; closest to instant
+```
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+Expo Go must match SDK 58. If the Play Store copy does not, plug the phone in and press `a`: the CLI installs the right one.
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+## Build an APK
 
-### `npm test`
+Push to `main` on GitHub. `.github/workflows/apk.yml` builds the app and attaches `tare.apk` to a new release. Open the release on your phone to install it.
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+Or use Expo's cloud, with a free Expo account:
 
-### `npm run build`
+```sh
+npx eas-cli@latest login
+npm run build:apk       # cloud build, gives you a download link
+```
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+Or locally with Android Studio installed: `npx expo run:android --variant release`.
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+Rest alerts with the screen off need a real build. In Expo Go the timer only runs inside the app.
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+## Before sharing builds
 
-### `npm run eject`
+- `src/config.ts`: set `CONTACT` to your email. Open Food Facts requires it in the User-Agent.
+- `app.json`: change `android.package` if you want your own id. It cannot change after a Play Store release.
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+## Layout
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+| Path | What |
+| --- | --- |
+| `src/domain` | Pure logic: nutrient math, barcodes, progression, goals |
+| `src/db` | Schema, migrations and queries. Add migrations to the end of `MIGRATIONS`; never edit one that shipped |
+| `src/api` | Open Food Facts and USDA clients |
+| `src/app` | Screens, one file per route |
+| `src/components` | Shared UI, charts, nutrition label |
+| `scripts` | Rebuild the bundled food database and the icons |
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
+`npm test` runs the logic and SQL tests. `npm run typecheck` checks types.
 
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
+## Rules worth knowing
 
-## Learn More
+- **Missing is not zero.** A nutrient nobody reported stays absent, and totals say how many foods listed it.
+- **History is frozen.** Each log entry copies its nutrients, so correcting a food never changes past days.
+- **Progression** is double progression: reach the top of the rep range on every set, then add weight. Three stalled sessions drop the weight 10%. See `planNext` in `src/domain/training.ts`.
+- **Barcode order:** saved foods, Open Food Facts, USDA branded foods, then create from the label.
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+## Data sources
 
-To learn React, check out the [React documentation](https://reactjs.org/).
-
-### Code Splitting
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
-
-### Analyzing the Bundle Size
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
-
-### Making a Progressive Web App
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+USDA National Nutrient Database for Standard Reference, Release 28. USDA FoodData Central. Open Food Facts (Open Database License).

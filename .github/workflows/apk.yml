@@ -1,0 +1,43 @@
+name: APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write # publishes the APK as a release
+
+concurrency:
+  group: apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx expo prebuild --platform android --no-install
+      # Phones only: x86 is for emulators and would double the download.
+      # Signed with the template's fixed debug key, so each build installs over the last and keeps its data.
+      # That key is public. Use your own before you share the app or publish it.
+      - run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+        working-directory: android
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk tare.apk
+          gh release create "build-${{ github.run_number }}" tare.apk --target "$GITHUB_SHA" --title "Build ${{ github.run_number }}" --notes "Open this page on your phone and tap tare.apk."

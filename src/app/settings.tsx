@@ -1,0 +1,89 @@
+import { isRunningInExpoGo } from 'expo';
+import * as DocumentPicker from 'expo-document-picker';
+import { File, Paths } from 'expo-file-system';
+import { useRouter } from 'expo-router';
+import * as Sharing from 'expo-sharing';
+import { useState } from 'react';
+import { Linking, Platform, View } from 'react-native';
+import { useOverlays } from '../components/overlays';
+import { Button, Choices, Field, Row, Screen, Section, T, TextButton } from '../components/ui';
+import { APP_VERSION } from '../config';
+import { exportBackup, importBackup } from '../db/backup';
+import { today } from '../domain/dates';
+import { useData } from '../lib/data';
+
+export default function Settings() {
+  const router = useRouter();
+  const { db, settings, update, reload } = useData();
+  const { ask, toast } = useOverlays();
+  const [key, setKey] = useState(settings.usdaKey);
+  const [busy, setBusy] = useState<'export' | 'import' | null>(null);
+  const fail = (what: string) => (e: unknown) => toast(e instanceof Error ? e.message : `${what} failed. Try again.`);
+
+  const save = async () => {
+    setBusy('export');
+    try {
+      const file = new File(Paths.cache, `tare-backup-${today()}.json`);
+      file.create({ overwrite: true });
+      await file.write(await exportBackup(db));
+      await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'Save your backup' });
+    } catch (e) { fail('Backup')(e); } finally { setBusy(null); }
+  };
+  const restore = async () => {
+    try {
+      const picked = await DocumentPicker.getDocumentAsync({ type: ['application/json', 'application/octet-stream', 'text/plain'], copyToCacheDirectory: true });
+      const asset = picked.assets?.[0];
+      if (!asset) return;
+      const json = await new File(asset.uri).text();
+      ask({
+        title: 'Replace everything on this phone?', message: `${asset.name} will replace all food, workouts, weights and goals here. This cannot be undone.`,
+        actions: [{ label: 'Replace my data', danger: true, run: () => {
+          setBusy('import');
+          importBackup(db, json).then(reload).then(() => toast('Backup restored')).catch(fail('Restore')).finally(() => setBusy(null));
+        } }],
+      });
+    } catch (e) { fail('Restore')(e); }
+  };
+  const exactAlarms = async () => {
+    const N = await import('expo-notifications');
+    const now = await N.getExactAlarmPermissionsAsync();
+    if (now.granted) toast('Rest alerts already arrive on time');
+    else await N.requestExactAlarmPermissionsAsync();
+  };
+
+  return (
+    <Screen back title="Settings">
+      <Section style={{ marginTop: 4 }}>
+        <Row icon="target" title="Goals" detail="Calories, nutrients, workouts and body weight" onPress={() => router.push('/goals')} />
+      </Section>
+      <Section title="Units">
+        <Choices label="Units" value={settings.unit} onChange={(unit) => void update({ unit })} options={[{ key: 'lb', label: 'Pounds, miles' }, { key: 'kg', label: 'Kilograms, km' }]} />
+      </Section>
+      <Section title="Appearance">
+        <Choices label="Appearance" value={settings.theme} onChange={(theme) => void update({ theme })} options={[{ key: 'system', label: 'Match phone' }, { key: 'light', label: 'Light' }, { key: 'dark', label: 'Dark' }]} />
+      </Section>
+      {Platform.OS === 'android' && !isRunningInExpoGo() ? (
+        <Section title="Rest timer">
+          <Row icon="alarm" title="Alert exactly on time" detail="Android may delay rest alerts when the screen is off unless you allow this" onPress={() => void exactAlarms().catch(fail('That'))} />
+        </Section>
+      ) : null}
+      <Section title="Your data">
+        <T tone="soft" style={{ marginBottom: 12 }}>Everything stays on this phone, apart from Android’s own backup if you use it. Save a copy here before you change phones or uninstall.</T>
+        <View style={{ gap: 10 }}>
+          <Button kind="secondary" icon="export-variant" label="Save a backup" busy={busy === 'export'} onPress={() => void save()} />
+          <Button kind="secondary" icon="import" label="Restore a backup" busy={busy === 'import'} onPress={() => void restore()} />
+        </View>
+      </Section>
+      <Section title="USDA key">
+        <T tone="soft" style={{ marginBottom: 12 }}>Brand search shares a public key limited to 30 lookups an hour and 50 a day. A free key of your own raises that to 1,000 an hour.</T>
+        <Field label="Your key" value={key} onChangeText={setKey} autoCapitalize="none" autoCorrect={false} onBlur={() => { if (key.trim() !== settings.usdaKey) void update({ usdaKey: key.trim() }).then(() => toast(key.trim() ? 'Key saved' : 'Key removed')); }} />
+        <TextButton label="Get a free key" onPress={() => void Linking.openURL('https://fdc.nal.usda.gov/api-key-signup')} />
+      </Section>
+      <Section title="Where the food data comes from">
+        <T v="small" tone="soft">Common foods: USDA National Nutrient Database for Standard Reference, Release 28 (2015). Brands: USDA FoodData Central. Barcodes: Open Food Facts contributors, under the Open Database License, then USDA.</T>
+        <TextButton label="Open Food Facts license" onPress={() => void Linking.openURL('https://opendatacommons.org/licenses/odbl/1-0/')} />
+        <T v="small" tone="soft">Tare {APP_VERSION}</T>
+      </Section>
+    </Screen>
+  );
+}
