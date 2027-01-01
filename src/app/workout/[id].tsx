@@ -1,8 +1,10 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useState } from 'react';
 import { View } from 'react-native';
 import { useOverlays } from '../../components/overlays';
+import { SaveWorkout } from '../../components/SaveWorkout';
 import { Button, Icon, IconButton, Loading, Row, Screen, Section, T } from '../../components/ui';
-import { deleteWorkout, exerciseSessions, getWorkout, newRecord, recordsFrom } from '../../db/workouts';
+import { deleteWorkout, exerciseSessions, getWorkout, newRecord, planFrom, recordsFrom, type Plan } from '../../db/workouts';
 import { longDate } from '../../domain/dates';
 import { volumeKg } from '../../domain/training';
 import { formatCount, formatDuration, fromKg } from '../../domain/units';
@@ -15,6 +17,7 @@ export default function WorkoutDetail() {
   const { db, settings: { unit } } = useData();
   const { ask } = useOverlays();
   const params = useLocalSearchParams<{ id: string; finished?: string }>();
+  const [saving, setSaving] = useState<Plan | null>(null);
   const data = useLive(async () => {
     const workout = await getWorkout(db, Number(params.id));
     if (!workout) return null;
@@ -52,6 +55,8 @@ export default function WorkoutDetail() {
             right={records[i] ? <View accessible accessibilityLabel={`New record: ${records[i]}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: 110 }}><Icon name="trophy-outline" size={18} /><T v="small" style={{ flexShrink: 1 }}>{records[i]}</T></View> : undefined} />
         ))}
       </Section>
+      {w.routineId == null ? <Button kind="secondary" icon="bookmark-outline" label="Save to do again" onPress={() => setSaving(planFrom(w))} style={{ marginTop: 12 }} /> : null}
+      <SaveWorkout plan={saving} suggestion={w.name} onClose={() => setSaving(null)} />
     </Screen>
   );
 }

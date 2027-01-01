@@ -6,6 +6,27 @@ export type Equipment = 'Barbell' | 'Dumbbell' | 'Machine' | 'Cable' | 'Bodyweig
 export type Muscle =
   | 'Chest' | 'Back' | 'Shoulders' | 'Biceps' | 'Triceps' | 'Quads' | 'Hamstrings' | 'Glutes' | 'Calves' | 'Core' | 'Cardio';
 
+/** How people talk about a session: "legs", not "quads, hamstrings and calves". */
+export const GROUPS = ['Chest', 'Back', 'Shoulders', 'Legs', 'Arms', 'Core', 'Cardio'] as const;
+export type Group = (typeof GROUPS)[number];
+const GROUP_OF: Record<Muscle, Group> = {
+  Chest: 'Chest', Back: 'Back', Shoulders: 'Shoulders', Core: 'Core', Cardio: 'Cardio',
+  Quads: 'Legs', Hamstrings: 'Legs', Glutes: 'Legs', Calves: 'Legs', Biceps: 'Arms', Triceps: 'Arms',
+};
+export const groupOf = (m: Muscle): Group => GROUP_OF[m];
+
+/** Names a workout by what it trained, e.g. "Chest and back". Takes one muscle per set, so the most-trained come first. */
+export function nameForMuscles(perSet: Muscle[]): string {
+  const counts = new Map<Group, number>();
+  for (const m of perSet) counts.set(GROUP_OF[m], (counts.get(GROUP_OF[m]) ?? 0) + 1);
+  const top = [...counts].sort((a, b) => b[1] - a[1]).map(([g]) => g);
+  if (!top.length) return 'Workout';
+  if (top.length >= 4) return 'Full body';
+  const [first, ...rest] = top;
+  const others = rest.map((g) => g.toLowerCase());
+  return [first, ...others].join(others.length > 1 ? ', ' : ' and ').replace(/, (\w+)$/, ' and $1');
+}
+
 export type SetValues = { weightKg: number | null; reps: number | null; seconds: number | null; meters: number | null };
 
 /** Estimated one-rep max (Epley). Above 12 reps the formula is unreliable, so it returns null. */

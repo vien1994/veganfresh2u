@@ -80,7 +80,7 @@ export function BarChart({ data, goal, unit, headline, sub, describe }: {
                 const r = Math.min(4, bar / 2, h);
                 return (
                   <G key={i}>
-                    {h > 0 ? <Path d={`M${x},${y(0)} v${-(h - r)} q0,${-r} ${r},${-r} h${bar - 2 * r} q${r},0 ${r},${r} v${h - r} z`} fill={t.ink} opacity={picked == null || picked === i ? 1 : 0.3} /> : null}
+                    {h > 0 ? <Path d={`M${x},${y(0)} v${-(h - r)} q0,${-r} ${r},${-r} h${bar - 2 * r} q${r},0 ${r},${r} v${h - r} z`} fill={t.accent} opacity={picked == null || picked === i ? 1 : 0.3} /> : null}
                     {showX(i) ? <SvgText x={x + bar / 2} y={H - 8} fontSize={12} fontFamily={font.regular} fill={t.soft} textAnchor={i === data.length - 1 && band < 40 ? 'end' : 'middle'}>{d.label}</SvgText> : null}
                   </G>
                 );
@@ -135,9 +135,9 @@ export function LineChart({ points, raw, goal, unit, headline, sub, describe }: 
               ))}
               {raw?.map((v, i) => <Circle key={i} cx={x(points[i]!.x)} cy={y(v)} r={2.5} fill={t.soft} opacity={0.6} />)}
               {goal ? <Line x1={LEFT} x2={width - RIGHT} y1={y(goal.value)} y2={y(goal.value)} stroke={t.soft} strokeWidth={1.5} strokeDasharray="6 4" /> : null}
-              {points.length > 1 ? <Path d={points.map((p, i) => `${i ? 'L' : 'M'}${x(p.x)},${y(p.value)}`).join(' ')} stroke={t.ink} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" fill="none" /> : null}
+              {points.length > 1 ? <Path d={points.map((p, i) => `${i ? 'L' : 'M'}${x(p.x)},${y(p.value)}`).join(' ')} stroke={t.accent} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" fill="none" /> : null}
               {sel ? <Rect x={x(sel.x) - 0.5} y={TOP} width={1} height={H - TOP - BOTTOM} fill={t.soft} /> : null}
-              {(sel ?? end) ? <Circle cx={x((sel ?? end)!.x)} cy={y((sel ?? end)!.value)} r={5} fill={t.ink} stroke={t.bg} strokeWidth={2} /> : null}
+              {(sel ?? end) ? <Circle cx={x((sel ?? end)!.x)} cy={y((sel ?? end)!.value)} r={5} fill={t.accent} stroke={t.card} strokeWidth={2} /> : null}
               {points.length ? <SvgText x={LEFT} y={H - 8} fontSize={12} fontFamily={font.regular} fill={t.soft}>{points[0]!.label}</SvgText> : null}
               {points.length > 1 ? <SvgText x={width - RIGHT} y={H - 8} fontSize={12} fontFamily={font.regular} fill={t.soft} textAnchor="end">{end!.label}</SvgText> : null}
             </Svg>
@@ -159,7 +159,7 @@ export function RankedBars({ data }: { data: { name: string; value: number }[] }
         <View key={d.name} accessible style={{ flexDirection: 'row', alignItems: 'center', minHeight: 28 }}>
           <T v="small" style={{ width: 96 }} numberOfLines={1}>{d.name}</T>
           <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <View style={{ width: `${(d.value / max) * 82}%`, height: 16, backgroundColor: t.ink, borderTopRightRadius: 4, borderBottomRightRadius: 4 }} />
+            <View style={{ width: `${(d.value / max) * 82}%`, height: 16, backgroundColor: t.accent, borderRadius: 8 }} />
             <T v="smallStrong" tabular>{d.value}</T>
           </View>
         </View>

@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Button, Field, Rule, Screen, T, TextButton } from '../components/ui';
+import { Button, Card, Field, Screen, T, TextButton } from '../components/ui';
 import { saveFood } from '../db/foods';
 import { printedBarcode } from '../domain/barcode';
 import { today } from '../domain/dates';
@@ -11,6 +11,7 @@ import { parseNumber } from '../domain/units';
 import { useData } from '../lib/data';
 import { getDraft, setDraft } from '../lib/handoff';
 import { dataChanged } from '../lib/live';
+import { font } from '../theme';
 
 // Same order as the US label, so the thumb follows the eye down the package.
 const ON_LABEL: NutrientKey[] = ['fat', 'satFat', 'transFat', 'cholesterol', 'sodium', 'carbs', 'fiber', 'sugar', 'protein', 'vitD', 'calcium', 'iron', 'potassium'];
@@ -81,7 +82,6 @@ export default function NewFood() {
           <Field style={{ width: 132 }} accessibilityLabel={`${meta.label}, ${meta.unit}`} value={values[k] ?? ''} onChangeText={(v) => setValues((o) => ({ ...o, [k]: v }))}
             keyboardType="decimal-pad" suffix={meta.unit} error={bad ? 'Not a number' : null} inputStyle={{ textAlign: 'right' }} />
         </View>
-        <Rule />
       </View>
     );
   };
@@ -97,21 +97,19 @@ export default function NewFood() {
           <Field style={{ flex: 2 }} label="Weight" value={grams} onChangeText={setGrams} suffix={unit} keyboardType="decimal-pad" error={checked ? errors.grams : null} />
         </View>
       </View>
-      <View style={{ marginTop: 24 }}>
-        <Rule heavy />
+      <Card style={{ marginTop: 18 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 }}>
           <View style={{ flex: 1 }}>
             <T v="heading">Calories</T>
             <T v="small" tone={checked && errors.kcal ? 'bad' : 'soft'}>{checked && errors.kcal ? errors.kcal : 'All amounts are for one serving'}</T>
           </View>
           <Field style={{ width: 132 }} accessibilityLabel="Calories" value={values.kcal ?? ''} onChangeText={(v) => setValues((o) => ({ ...o, kcal: v }))} keyboardType="decimal-pad"
-            inputStyle={{ textAlign: 'right', fontSize: 22, fontFamily: 'Archivo_800ExtraBold' }} />
+            inputStyle={{ textAlign: 'right', fontSize: 22, fontFamily: font.heavy }} />
         </View>
-        <Rule />
         {ON_LABEL.map(nutrientField)}
         {more ? REST.map(nutrientField) : <TextButton label="More vitamins and minerals" onPress={() => setMore(true)} />}
         <T v="small" tone="soft" style={{ marginTop: 8 }}>Leave anything the label does not list empty. Empty means unknown, not zero.</T>
-      </View>
+      </Card>
     </Screen>
   );
 }

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { LineChart, type LinePoint } from '../../components/charts';
 import { Sheet } from '../../components/overlays';
-import { Button, Field, Loading, Row, Screen, Section, T } from '../../components/ui';
+import { Button, Card, Field, Loading, Meter, Row, Screen, Section, T } from '../../components/ui';
 import { exerciseSessions, getExercise, goalProgress, recordsFrom, setExerciseGoal, type Session } from '../../db/workouts';
 import { daysBetween, longDate, shortDate } from '../../domain/dates';
 import { best1Rm, type ExerciseKind } from '../../domain/training';
@@ -11,7 +11,6 @@ import { formatDuration, formatWeight, fromKg, parseNumber, toKg, type WeightUni
 import { useData } from '../../lib/data';
 import { dataChanged, useLive } from '../../lib/live';
 import { describeExercise, describeSet, distanceUnit, formatDistance } from '../../lib/training';
-import { useTheme } from '../../theme';
 
 /** The one number that shows progress for this kind of exercise. */
 function measure(kind: ExerciseKind, s: Session, loaded: boolean, unit: WeightUnit): number | null {
@@ -24,7 +23,6 @@ function measure(kind: ExerciseKind, s: Session, loaded: boolean, unit: WeightUn
 }
 
 export default function ExerciseDetail() {
-  const t = useTheme();
   const router = useRouter();
   const { db, settings: { unit } } = useData();
   const params = useLocalSearchParams<{ id: string }>();
@@ -62,14 +60,14 @@ export default function ExerciseDetail() {
 
   return (
     <Screen back title={e.name}>
-      <T tone="soft">{describeExercise(e)}</T>
+      <T tone="soft" style={{ paddingHorizontal: 6 }}>{describeExercise(e)}</T>
       {points.length ? (
-        <View style={{ marginTop: 16 }}>
+        <Card>
           <LineChart points={points} unit={measured} headline={`${lastPoint!.value} ${measured} ${what}`.trim()}
             sub={points.length > 1 ? `${change >= 0 ? 'Up' : 'Down'} ${Math.abs(+change.toFixed(1))} ${measured} since ${points[0]!.label}` : 'Train it again to see a trend'}
             describe={`${e.name}: ${points.length} sessions, from ${points[0]!.value} to ${lastPoint!.value} ${measured}`} />
           {byWeight ? <T v="small" tone="soft">Estimated from your best set with the Epley formula. Tap the chart for a session.</T> : null}
-        </View>
+        </Card>
       ) : <T tone="soft" style={{ paddingVertical: 24 }}>No sets logged yet. Your progress shows up here after your first workout with it.</T>}
 
       {e.kind !== 'cardio' ? (
@@ -77,7 +75,7 @@ export default function ExerciseDetail() {
           {goal ? (
             <View style={{ gap: 8 }}>
               <T v="strong">{goalText}</T>
-              <View style={{ height: 8, borderRadius: 4, backgroundColor: t.line, overflow: 'hidden' }}><View style={{ height: 8, width: `${goal.fraction * 100}%`, backgroundColor: goal.reached ? t.good : t.ink }} /></View>
+              <Meter fraction={goal.fraction} />
               <T tone={goal.reached ? 'good' : 'soft'}>{goal.reached ? 'Reached. Time for the next one.' : `${Math.round(goal.fraction * 100)}% there${e.goal_weight_kg != null ? ', by estimated max' : ''}`}</T>
             </View>
           ) : null}

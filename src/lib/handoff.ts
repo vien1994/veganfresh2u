@@ -9,6 +9,10 @@ export const setDraft = (d: Draft) => { draft = d; };
 export const getDraft = () => draft;
 
 /** Who asked for an exercise. Cleared once used, so a stale screen never receives a pick. */
-let onPick: ((e: Exercise) => void) | null = null;
-export const askForExercise = (cb: (e: Exercise) => void) => { onPick = cb; };
-export const answerExercise = (e: Exercise) => { onPick?.(e); onPick = null; };
+let onPick: ((e: Exercise[]) => void) | null = null;
+export const askForExercises = (cb: (e: Exercise[]) => void) => { onPick = cb; };
+export const answerExercises = (e: Exercise[]) => { onPick?.(e); onPick = null; };
+
+let onCreated: ((e: Exercise) => void) | null = null;
+export const askForNewExercise = (cb: (e: Exercise) => void) => { onCreated = cb; };
+export const answerNewExercise = (e: Exercise) => { onCreated?.(e); onCreated = null; };

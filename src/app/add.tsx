@@ -54,13 +54,13 @@ export default function AddFood() {
     const amount = describeAmount(quantity, portion.label);
     return (
       <Row key={`${f.source}${f.sourceId ?? f.id}`} title={f.name} detail={`${formatCount(kcal)} cal, ${amount}${f.brand ? `, ${f.brand}` : ''}`} onPress={() => open(f)}
-        right={<IconButton icon="plus-circle-outline" size={26} label={`Add ${f.name}, ${amount}`} onPress={() => void quickAdd(f)} style={{ marginRight: -10 }} />} />
+        right={<IconButton round="accent" icon="plus" label={`Add ${f.name}, ${amount}`} onPress={() => void quickAdd(f)} style={{ width: 44, height: 44, marginRight: -6 }} />} />
     );
   };
 
   return (
     <Screen back title="Add food" headerBelow={(
-      <View style={{ paddingHorizontal: 20, gap: 4 }}>
+      <View style={{ paddingHorizontal: 16, gap: 4 }}>
         <Field autoFocus value={query} onChangeText={setQuery} placeholder="Search foods" returnKeyType="search" autoCorrect={false}
           onSubmitEditing={() => { if (q.length >= 2 && !online) void searchOnline(); }}
           left={<View style={{ paddingLeft: 12 }}><Icon name="magnify" /></View>}
@@ -69,14 +69,14 @@ export default function AddFood() {
         <Choices label="Meal" value={meal} onChange={setMeal} options={MEALS.map((m) => ({ key: m, label: MEAL_LABEL[m] }))} />
       </View>
     )}>
-      {mine?.length ? <Section style={{ marginTop: 8 }} title={q ? 'Your foods' : 'Recent'}>{mine.map(item)}</Section> : null}
+      {mine?.length ? <Section style={{ marginTop: 6 }} title={q ? 'Your foods' : 'Recent'}>{mine.map(item)}</Section> : null}
       {!q && mine && !mine.length ? (
-        <View style={{ paddingTop: 24, gap: 8 }}>
+        <View style={{ paddingTop: 24, paddingHorizontal: 6, gap: 8 }}>
           <T v="heading">Search or scan to log your first food</T>
           <T tone="soft">Foods you log show up here, ready to add again with one tap.</T>
         </View>
       ) : null}
-      {others.length ? <Section style={{ marginTop: mine?.length ? 24 : 8 }} title="Common foods">{others.map(item)}</Section> : null}
+      {others.length ? <Section style={{ marginTop: mine?.length ? 12 : 6 }} title="Common foods">{others.map(item)}</Section> : null}
       {q.length >= 2 && common && mine && !others.length && !mine.length ? <T tone="soft" style={{ paddingVertical: 20 }}>No common food matches “{q}”. Try the brands below.</T> : null}
       {q.length >= 2 ? (
         <Section title="Brands">

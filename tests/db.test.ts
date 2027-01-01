@@ -156,6 +156,87 @@ describe('workouts', () => {
   });
 });
 
+describe('workouts you build yourself', () => {
+  const T0 = new Date(2026, 11, 1, 18).getTime();
+  const DAY = 86_400_000;
+  const find = async (...names: string[]) => { const all = await w.listExercises(db); return names.map((n) => all.find((e) => e.name === n)!); };
+  const v = (weightKg: number, reps: number, warmup = false) => ({ weightKg, reps, seconds: null, meters: null, warmup });
+  const active = async () => (await w.getWorkout(db, (await w.activeWorkoutId(db))!))!;
+  const names = async () => (await active()).exercises.map((x) => x.exercise.name);
+
+  it('starts from hand-picked exercises and names itself after the muscles', async () => {
+    const picks = await find('Bench press', 'Lat pulldown');
+    const id = await w.startWorkout(db, { id: null, name: null, slots: await w.slotsFor(db, picks) }, T0);
+    const [bench, lat] = (await active()).exercises;
+    for (let i = 0; i < 3; i++) await w.logSet(db, bench!.id, v(60, 8));
+    await w.logSet(db, lat!.id, v(50, 10));
+    await w.finishWorkout(db, id, T0 + 1);
+    expect((await w.getWorkout(db, id))!.name).toBe('Chest and back');
+  });
+  it('starts empty and grows as you go', async () => {
+    const id = await w.startWorkout(db, null);
+    await w.addToWorkout(db, id, await find('Hip thrust', 'Plank'));
+    await w.addToWorkout(db, id, await find('Run'));
+    expect(await names()).toEqual(['Hip thrust', 'Plank', 'Run']);
+  });
+  it('fills planned sets, then adds extras, and keeps warm-ups on top of the plan', async () => {
+    const id = await w.startWorkout(db, null);
+    await w.addToWorkout(db, id, await find('Bench press'));
+    const we = (await active()).exercises[0]!.id;
+    await w.logSet(db, we, v(40, 10, true));
+    for (let i = 0; i < 4; i++) await w.logSet(db, we, v(60, 8 - i));
+    const sets = (await active()).exercises[0]!.sets;
+    expect(sets.map((s) => [s.warmup, s.reps, s.done])).toEqual([[true, 10, true], [false, 8, true], [false, 7, true], [false, 6, true], [false, 5, true]]);
+  });
+  it('changes the number of sets without losing finished ones', async () => {
+    const id = await w.startWorkout(db, null);
+    await w.addToWorkout(db, id, await find('Bench press'));
+    const we = (await active()).exercises[0]!.id;
+    const t = { repMin: 5, repMax: 5, restSeconds: 60 };
+    await w.logSet(db, we, v(60, 8));
+    await w.logSet(db, we, v(60, 8));
+    await w.setTargets(db, we, { sets: 5, ...t });
+    expect((await active()).exercises[0]!.sets.map((s) => s.done)).toEqual([true, true, false, false, false]);
+    await w.setTargets(db, we, { sets: 1, ...t });
+    expect((await active()).exercises[0]!.sets.map((s) => s.done)).toEqual([true, true]);
+  });
+  it('swaps in place, or after the old one once sets are done', async () => {
+    const id = await w.startWorkout(db, null);
+    await w.addToWorkout(db, id, await find('Bench press', 'Lat pulldown', 'Plank'));
+    const [dip, curl] = await find('Dip', 'Hammer curl');
+    await w.swapExercise(db, (await active()).exercises[1]!.id, dip!);
+    expect(await names()).toEqual(['Bench press', 'Dip', 'Plank']);
+    const bench = (await active()).exercises[0]!.id;
+    await w.logSet(db, bench, v(60, 8));
+    await w.swapExercise(db, bench, curl!);
+    expect(await names()).toEqual(['Bench press', 'Hammer curl', 'Dip', 'Plank']);
+    expect((await active()).exercises[0]!).toMatchObject({ targetSets: 1, sets: [{ done: true }] });
+  });
+  it('reorders', async () => {
+    const id = await w.startWorkout(db, null);
+    await w.addToWorkout(db, id, await find('Bench press', 'Dip', 'Plank'));
+    const ids = (await active()).exercises.map((x) => x.id);
+    await w.reorderExercises(db, [ids[2]!, ids[0]!, ids[1]!]);
+    expect(await names()).toEqual(['Plank', 'Bench press', 'Dip']);
+  });
+  it('repeats a past workout and remembers its sets and rest', async () => {
+    const id = await w.startWorkout(db, null, T0);
+    await w.addToWorkout(db, id, await find('Bench press', 'Dip'));
+    const [bench, dip] = (await active()).exercises;
+    await w.setTargets(db, bench!.id, { sets: 2, repMin: 3, repMax: 5, restSeconds: 200 });
+    for (let i = 0; i < 2; i++) await w.logSet(db, bench!.id, v(80, 5));
+    await w.logSet(db, dip!.id, v(0, 9));
+    await w.finishWorkout(db, id, T0 + 1);
+    const plan = w.planFrom((await w.getWorkout(db, id))!);
+    expect(plan).toMatchObject({ id: null, name: null, slots: [{ name: 'Bench press', sets: 2, repMin: 3, repMax: 5, restSeconds: 200 }, { name: 'Dip', sets: 1 }] });
+    await w.startWorkout(db, plan, T0 + DAY);
+    expect(await names()).toEqual(['Bench press', 'Dip']);
+    expect((await w.slotsFor(db, await find('Bench press')))[0]).toMatchObject({ sets: 2, restSeconds: 200 });
+    const last = await w.lastTimes(db);
+    expect([...last.values()].map((l) => l.sets.length)).toEqual([2, 1]);
+  });
+});
+
 describe('backup', () => {
   it('round-trips everything except the USDA key', async () => {
     await w.addProgram(db, PROGRAMS[1]!);

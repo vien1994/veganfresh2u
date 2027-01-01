@@ -1,6 +1,6 @@
-import { Archivo_500Medium } from '@expo-google-fonts/archivo/500Medium';
-import { Archivo_700Bold } from '@expo-google-fonts/archivo/700Bold';
-import { Archivo_800ExtraBold } from '@expo-google-fonts/archivo/800ExtraBold';
+import { Figtree_500Medium } from '@expo-google-fonts/figtree/500Medium';
+import { Figtree_700Bold } from '@expo-google-fonts/figtree/700Bold';
+import { Figtree_800ExtraBold } from '@expo-google-fonts/figtree/800ExtraBold';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
@@ -37,7 +37,7 @@ function Startup({ error }: { error: Error | null }) {
   useEffect(() => { if (error) void SplashScreen.hideAsync(); }, [error]);
   if (!error) return null;
   return (
-    <View style={{ flex: 1, justifyContent: 'center', padding: 24, gap: 12, backgroundColor: '#FFF' }}>
+    <View style={{ flex: 1, justifyContent: 'center', padding: 24, gap: 12, backgroundColor: themes.light.bg }}>
       <T v="title">Your data could not be opened</T>
       <T>{error.message}</T>
       <T tone="soft">Nothing was deleted. Close the app and open it again. If this keeps happening, free up some storage.</T>
@@ -46,13 +46,13 @@ function Startup({ error }: { error: Error | null }) {
 }
 
 export default function RootLayout() {
-  const [ready, fontError] = useFonts({ Archivo_500Medium, Archivo_700Bold, Archivo_800ExtraBold, ...MaterialCommunityIcons.font });
+  const [ready, fontError] = useFonts({ Figtree_500Medium, Figtree_700Bold, Figtree_800ExtraBold, ...MaterialCommunityIcons.font });
   if (!ready && !fontError) return null;
   return (
     <SafeAreaProvider>
       <DataProvider fallback={(error) => <Startup error={error} />}>
         <Themed>
-          <Stack screenOptions={{ headerShown: false }}>
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: 'transparent' } }}>
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="scan" options={{ animation: 'fade' }} />
           </Stack>
