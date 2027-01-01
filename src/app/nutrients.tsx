@@ -10,7 +10,7 @@ import { useLive } from '../lib/live';
 
 export default function Nutrients() {
   const router = useRouter();
-  const { db, settings } = useData();
+  const { db, goals } = useData();
   const params = useLocalSearchParams<{ day?: string; span?: 'day' | 'week' }>();
   const day = params.day ?? today();
   const [span, setSpan] = useState<'day' | 'week'>(params.span ?? 'day');
@@ -23,7 +23,7 @@ export default function Nutrients() {
       {!entries ? <Loading /> : !entries.length ? <T tone="soft" style={{ paddingVertical: 24 }}>Nothing logged {span === 'day' ? 'on this day' : 'this week'} yet.</T> : (
         <>
           {span === 'week' ? <T v="small" tone="soft" style={{ marginBottom: 10 }}>Averaged over the {days} {days === 1 ? 'day' : 'days'} with food logged.</T> : null}
-          <NutritionLabel nutrients={span === 'week' ? scaleNutrients(sum.totals, 1 / days) : sum.totals} targets={settings.targets} reported={sum.reported} count={sum.count} />
+          <NutritionLabel nutrients={span === 'week' ? scaleNutrients(sum.totals, 1 / days) : sum.totals} targets={goals} reported={sum.reported} count={sum.count} />
           <T v="small" tone="soft" style={{ marginTop: 12 }}>“From 2 of 4 foods” means the other two did not list that nutrient, so you may have had more. Packaged foods often list only a few vitamins and minerals.</T>
         </>
       )}

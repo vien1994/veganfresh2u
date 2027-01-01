@@ -17,7 +17,7 @@ import { useTheme } from '../../theme';
 export default function FoodDiary() {
   const t = useTheme();
   const router = useRouter();
-  const { db, settings } = useData();
+  const { db, goals } = useData();
   const { toast } = useOverlays();
   const today = useToday();
   const params = useLocalSearchParams<{ day?: string; at?: string }>();
@@ -63,8 +63,11 @@ export default function FoodDiary() {
           <IconButton icon="barcode-scan" label="Scan a barcode" color={t.onAccent} onPress={() => router.push({ pathname: '/scan', params: { day, meal } })} style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: t.accent }} />
         </View>
       )}>
-      <DayStrip totals={totals} targets={settings.targets} onPress={() => router.push({ pathname: '/nutrients', params: { day } })} />
-      <TextButton label="See vitamins and minerals" onPress={() => router.push({ pathname: '/nutrients', params: { day } })} style={{ paddingHorizontal: 6, marginBottom: -8 }} />
+      <DayStrip totals={totals} targets={goals} onPress={() => router.push({ pathname: '/nutrients', params: { day } })} />
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 6, marginBottom: -8 }}>
+        <TextButton label="See vitamins and minerals" onPress={() => router.push({ pathname: '/nutrients', params: { day } })} />
+        <TextButton label="Goals" onPress={() => router.push('/goals')} />
+      </View>
       {!entries ? <Loading /> : MEALS.map((m) => {
         const items = entries.filter((e) => e.meal === m);
         const kcal = items.reduce((s, e) => s + (e.nutrients.kcal ?? 0), 0);

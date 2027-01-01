@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { checkDigit, expandUpcE, normalizeBarcode, sameBarcode, usdaBarcodeForms } from '../src/domain/barcode';
 import { defaultChoice, describeAmount, nutrientsFor, portionsFor, type Food } from '../src/domain/food';
-import { restingKcal, suggestTargets } from '../src/domain/goals';
+import { ageNow, defaultTarget, resolveGoals, restingKcal, suggestFor, suggestTargets, type Body } from '../src/domain/goals';
 import { caloriesLookWrong, formatAmount, NUTRIENT_KEYS, sumNutrients } from '../src/domain/nutrients';
 import { parseOffProduct } from '../src/api/openFoodFacts';
 import { parseFdcFood } from '../src/api/usda';
@@ -137,6 +137,43 @@ describe('calorie targets', () => {
     const s = suggestTargets({ sex: 'female', age: 60, heightCm: 152, weightKg: 50, activity: 'sedentary', kgPerWeek: -0.7 });
     expect(s.targets.kcal).toBe(1200);
     expect(s.raisedToMinimum).toBe(true);
+  });
+});
+
+describe('goals from body info', () => {
+  const now = '2027-01-01';
+  const body = (sex: 'male' | 'female', age: number): Body => ({ sex, age, ageOn: now, heightCm: 175, activity: 'moderate', kgPerWeek: 0 });
+  const forBody = (k: Parameters<typeof defaultTarget>[0], sex: 'male' | 'female', age: number) => defaultTarget(k, body(sex, age), 2500, now);
+
+  it('uses the recommended intake for sex and age', () => {
+    // National Academies, Dietary Reference Intakes, 2019 summary tables.
+    expect([30, 31, 51, 71].map((a) => forBody('magnesium', 'male', a))).toEqual([400, 420, 420, 420]);
+    expect([30, 31, 51, 71].map((a) => forBody('iron', 'female', a))).toEqual([18, 18, 8, 8]);
+    expect([50, 51].map((a) => forBody('calcium', 'female', a))).toEqual([1000, 1200]);
+    expect([70, 71].map((a) => forBody('vitD', 'male', a))).toEqual([15, 20]);
+    expect(forBody('iron', 'male', 30)).toBe(8);
+  });
+  it('scales fiber and saturated fat with calories, and keeps fixed limits fixed', () => {
+    expect(forBody('fiber', 'male', 30)).toBe(35);
+    expect(forBody('satFat', 'male', 30)).toBe(25);
+    expect(forBody('sodium', 'male', 30)).toBe(2300);
+    expect(forBody('sugar', 'male', 30)).toBeNull();
+  });
+  it('falls back to FDA Daily Values without body info, or below 19', () => {
+    expect(defaultTarget('iron', null, 2500, now)).toBe(18);
+    expect(forBody('calcium', 'male', 18)).toBe(1300);
+  });
+  it('covers every vitamin and mineral', () => {
+    for (const k of NUTRIENT_KEYS) expect(defaultTarget(k, body('female', 40), 2000, now) == null).toBe(defaultTarget(k, null, 2000, now) == null);
+  });
+  it('lets what was typed win', () => {
+    const g = resolveGoals({ kcal: 2500, protein: 150, iron: 27 }, body('male', 30), now);
+    expect(g).toMatchObject({ kcal: 2500, protein: 150, iron: 27, zinc: 11, fiber: 35 });
+  });
+  it('keeps counting birthdays', () => {
+    const b = { age: 30, ageOn: '2027-01-01' };
+    expect([ageNow(b, '2027-12-30'), ageNow(b, '2028-01-02'), ageNow(b, '2047-01-02')]).toEqual([30, 31, 50]);
+    expect(suggestFor(body('male', 30), 80, '2037-01-02').maintenance).toBeLessThan(suggestFor(body('male', 30), 80, now).maintenance);
   });
 });
 

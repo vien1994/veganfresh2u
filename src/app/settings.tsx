@@ -57,6 +57,7 @@ export default function Settings() {
         <Choices label="Dark mode" value={settings.theme} onChange={(theme) => void update({ theme })} options={[{ key: 'system', label: 'Match phone' }, { key: 'light', label: 'Off' }, { key: 'dark', label: 'On' }]} />
       </Section>
       <Section>
+        <Row icon="human-male-height" title="Body info" detail={settings.body && settings.fromBody ? 'Your goals are worked out from this' : 'Works out your calories, macros, vitamins and minerals'} onPress={() => router.push('/body')} />
         <Row icon="target" title="Goals" detail="Calories, nutrients, workouts and body weight" onPress={() => router.push('/goals')} />
       </Section>
       <Section title="Suggest weights and reps">

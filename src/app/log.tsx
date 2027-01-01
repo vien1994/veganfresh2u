@@ -37,7 +37,7 @@ export default function LogFood() {
 function Editor({ food, entry, day, meal: initialMeal }: { food: Food | null; entry: LogEntry | null; day: string; meal: Meal }) {
   const t = useTheme();
   const router = useRouter();
-  const { db, settings } = useData();
+  const { db, goals } = useData();
   const { toast } = useOverlays();
   const [meal, setMeal] = useState(initialMeal);
 
@@ -115,7 +115,7 @@ function Editor({ food, entry, day, meal: initialMeal }: { food: Food | null; en
       <View style={{ marginTop: 2, marginBottom: 2 }}>
         <Choices label="Meal" value={meal} onChange={setMeal} options={MEALS.map((m) => ({ key: m, label: MEAL_LABEL[m] }))} />
       </View>
-      <NutritionLabel nutrients={nutrients} targets={settings.targets} hideUnknown />
+      <NutritionLabel nutrients={nutrients} targets={goals} hideUnknown />
       {!entry && food && food.source !== 'usda' ? <TextButton label="Something wrong? Correct this food" onPress={correct} style={{ marginTop: 12 }} /> : null}
     </Screen>
   );
