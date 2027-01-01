@@ -1,0 +1,121 @@
+import { useEffect, useState } from 'react';
+import { Pressable, View } from 'react-native';
+import type { SetClock } from '../../db/settings';
+import type { WorkoutExercise, WorkoutSet } from '../../db/workouts';
+import type { SetValues } from '../../domain/training';
+import { formatDuration, formatWeight, parseNumber, toKg, type WeightUnit } from '../../domain/units';
+import { lastLine, likelyWeight, repsNear, working, type Past } from '../../lib/workoutPlan';
+import { useTheme } from '../../theme';
+import { BigStepper } from '../BigStepper';
+import { PlateDiagram } from '../plates';
+import { SetEntry, useSetDraft } from '../SetEntry';
+import { Button, T, TextButton } from '../ui';
+import { ExerciseCard, WarmupToggle } from './parts';
+
+type Props = {
+  x: WorkoutExercise; past: Past; unit: WeightUnit; clock: SetClock | null; onStart: (s: Pick<SetClock, 'warmup' | 'weightKg'>) => void; onDiscard: () => void;
+  onLog: (v: SetValues, warmup: boolean) => void; onProblem: (text: string) => void; onMenu: () => void; onEdit: (s: WorkoutSet) => void;
+};
+
+const lifts = (x: WorkoutExercise) => x.exercise.kind === 'weight' || x.exercise.kind === 'bodyweight';
+
+/** Start, lift, done, then say what you got. Nothing about the result is assumed beforehand. */
+export function TimedExercise(p: Props) {
+  const { x, past, unit, clock } = p;
+  return (
+    <ExerciseCard x={x} unit={unit} note={lastLine(x, past, unit)} onMenu={p.onMenu} onEdit={p.onEdit}>
+      {!clock ? <Ready {...p} /> : clock.stoppedAt == null ? <Running {...p} clock={clock} /> : <Result {...p} clock={clock} stoppedAt={clock.stoppedAt} />}
+    </ExerciseCard>
+  );
+}
+
+const weightLabel = (x: WorkoutExercise, unit: WeightUnit) => (x.exercise.kind === 'weight' ? `Weight, ${unit}` : `Added weight, ${unit}`);
+
+function Ready({ x, past, unit, onStart }: Props) {
+  const [weight, setWeight] = useState(() => { const kg = likelyWeight(x, past); return kg ? formatWeight(kg, unit) : ''; });
+  const [warmup, setWarmup] = useState(false);
+  const n = parseNumber(weight);
+  const weightKg = n ? toKg(n, unit) : null;
+  return (
+    <>
+      {lifts(x) ? <View style={{ flexDirection: 'row' }}><BigStepper decimal label={weightLabel(x, unit)} value={weight} onChange={setWeight} step={unit === 'lb' ? 5 : 2.5} placeholder={x.exercise.kind === 'weight' ? '–' : '0'} /></View> : null}
+      {x.exercise.equipment === 'Barbell' && weightKg ? <PlateDiagram weightKg={weightKg} unit={unit} /> : null}
+      <Button icon="play" label={warmup ? 'Start warm-up' : x.exercise.kind === 'cardio' ? 'Start' : `Start set ${working(x).length + 1}`} onPress={() => onStart({ warmup, weightKg })} />
+      {x.exercise.kind === 'weight' ? <WarmupToggle on={warmup} onChange={setWarmup} /> : null}
+    </>
+  );
+}
+
+/** Counts from the clock rather than by ticks, so it stays right after the app was in the background. */
+function Running({ x, unit, clock, onDiscard }: Props & { clock: SetClock }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const i = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(i); }, []);
+  const what = clock.warmup ? 'Warm-up' : x.exercise.kind === 'cardio' ? '' : `Set ${working(x).length + 1}`;
+  return (
+    <View style={{ alignItems: 'center', paddingTop: 8 }}>
+      <T accessibilityRole="timer" v="hero" tabular maxFontSizeMultiplier={1.1} style={{ fontSize: 84, lineHeight: 96, letterSpacing: -3 }}>{formatDuration(Math.floor((now - clock.startedAt) / 1000))}</T>
+      <T tone="soft">{[what, clock.weightKg ? `${formatWeight(clock.weightKg, unit)} ${unit}` : ''].filter(Boolean).join(', ')}</T>
+      <TextButton label="Cancel" tone="bad" onPress={onDiscard} style={{ paddingHorizontal: 20 }} />
+    </View>
+  );
+}
+
+function Result({ x, past, unit, clock, stoppedAt, onLog, onProblem, onDiscard }: Props & { clock: SetClock; stoppedAt: number }) {
+  const t = useTheme();
+  const { kind } = x.exercise;
+  const seconds = Math.max(1, Math.round((stoppedAt - clock.startedAt) / 1000));
+  const entry = useSetDraft({ weightKg: clock.weightKg, reps: null, seconds, meters: null }, kind, unit);
+  const [typing, setTyping] = useState(false);
+  const near = repsNear(x, past);
+  const first = Math.max(1, near.reps - 5);
+  const save = (v: SetValues) => {
+    if (kind === 'weight' && v.weightKg == null) onProblem('Enter the weight first');
+    else onLog(lifts(x) ? { ...v, seconds } : v, clock.warmup);
+  };
+  if (!lifts(x)) {
+    return (
+      <>
+        <SetEntry entry={entry} kind={kind} unit={unit} />
+        <Button label="Save" onPress={() => (entry.problem ? onProblem(entry.problem) : save(entry.values))} />
+        <TextButton label="Throw this one away" tone="bad" onPress={onDiscard} style={{ alignSelf: 'center', paddingHorizontal: 20, marginVertical: -8 }} />
+      </>
+    );
+  }
+  return (
+    <>
+      <View style={{ paddingHorizontal: 4 }}>
+        <T v="title">How many did you get?</T>
+        <T v="small" tone="soft">{`That took ${formatDuration(seconds)}.${near.known ? ` Last time you got ${near.reps}.` : ''}`}</T>
+      </View>
+      {typing ? (
+        <>
+          <SetEntry entry={entry} kind={kind} unit={unit} />
+          <Button label="Save" onPress={() => (entry.problem ? onProblem(entry.problem) : save(entry.values))} />
+        </>
+      ) : (
+        <>
+          <View style={{ gap: 8 }}>
+            {[0, 4, 8].map((row) => (
+              <View key={row} style={{ flexDirection: 'row', gap: 8 }}>
+                {[0, 1, 2, 3].map((i) => {
+                  const n = first + row + i;
+                  const before = near.known && n === near.reps;
+                  return (
+                    <Pressable key={n} accessibilityRole="button" accessibilityLabel={`${n} ${n === 1 ? 'rep' : 'reps'}${before ? ', same as last time' : ''}`} onPress={() => save({ ...entry.values, reps: n })}
+                      style={({ pressed }) => ({ flex: 1, minHeight: 60, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? t.accent : before ? t.accentWell : t.well })}>
+                      {({ pressed }) => <T v="title" tabular maxFontSizeMultiplier={1.15} style={{ fontSize: 24, color: pressed ? t.onAccent : before ? t.accentInk : t.ink }}>{n}</T>}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ))}
+          </View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4, marginVertical: -6 }}>
+            <TextButton label="Other number or weight" onPress={() => setTyping(true)} />
+            <TextButton label="Throw away" tone="bad" onPress={onDiscard} />
+          </View>
+        </>
+      )}
+    </>
+  );
+}

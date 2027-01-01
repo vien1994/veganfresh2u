@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
 import { Linking, Platform, View } from 'react-native';
+import { LogStyleOptions } from '../components/LogStyle';
 import { useOverlays } from '../components/overlays';
 import { Button, Choices, Field, Row, Screen, Section, T, TextButton } from '../components/ui';
 import { APP_VERSION } from '../config';
@@ -59,6 +60,7 @@ export default function Settings() {
       <Section>
         <Row icon="target" title="Goals" detail="Calories, nutrients, workouts and body weight" onPress={() => router.push('/goals')} />
       </Section>
+      <Section title="How you log workouts"><LogStyleOptions value={settings.logStyle} onPick={(logStyle) => void update({ logStyle })} /></Section>
       <Section title="Units">
         <Choices label="Units" value={settings.unit} onChange={(unit) => void update({ unit })} options={[{ key: 'lb', label: 'Pounds, miles' }, { key: 'kg', label: 'Kilograms, km' }]} />
       </Section>

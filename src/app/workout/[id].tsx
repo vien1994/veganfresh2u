@@ -10,7 +10,7 @@ import { volumeKg } from '../../domain/training';
 import { formatCount, formatDuration, fromKg } from '../../domain/units';
 import { useData } from '../../lib/data';
 import { dataChanged, useLive } from '../../lib/live';
-import { describeSet } from '../../lib/training';
+import { describeTimed } from '../../lib/training';
 
 export default function WorkoutDetail() {
   const router = useRouter();
@@ -35,7 +35,7 @@ export default function WorkoutDetail() {
   const volume = volumeKg(sets);
   const count = records.filter(Boolean).length;
   const stats: [string, string][] = [
-    ['Time', formatDuration(((w.endedAt ?? Date.now()) - w.startedAt) / 1000)], ['Sets', String(sets.length)],
+    ...(w.endedAt !== w.startedAt ? [['Time', formatDuration(((w.endedAt ?? Date.now()) - w.startedAt) / 1000)] as [string, string]] : []), ['Sets', String(sets.length)],
     ...(volume ? [['Lifted', `${formatCount(fromKg(volume, unit))} ${unit}`] as [string, string]] : []),
   ];
   return (
@@ -50,7 +50,7 @@ export default function WorkoutDetail() {
       {count ? <T v="strong" tone="good" style={{ marginTop: 16 }}>{count === 1 ? '1 new record' : `${count} new records`}</T> : null}
       <Section>
         {w.exercises.map((x, i) => (
-          <Row key={x.id} title={x.exercise.name} detail={x.sets.map((s) => `${s.warmup ? 'warm-up ' : ''}${describeSet(s, x.exercise.kind, unit)}`).join(',  ')}
+          <Row key={x.id} title={x.exercise.name} detailLines={0} detail={x.sets.map((s) => `${s.warmup ? 'warm-up ' : ''}${describeTimed(s, x.exercise.kind, unit)}`).join(',  ')}
             onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: x.exercise.id } })}
             right={records[i] ? <View accessible accessibilityLabel={`New record: ${records[i]}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: 110 }}><Icon name="trophy-outline" size={18} /><T v="small" style={{ flexShrink: 1 }}>{records[i]}</T></View> : undefined} />
         ))}

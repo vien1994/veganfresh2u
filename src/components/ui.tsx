@@ -1,6 +1,6 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useRouter } from 'expo-router';
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import { useState, type ComponentProps, type ComponentRef, type ReactNode, type Ref } from 'react';
 import {
   ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View,
   type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle,
@@ -105,8 +105,8 @@ export function IconButton({ icon, label, onPress, color, disabled, size = 24, r
   );
 }
 
-export function Row({ title, detail, value, onPress, right, icon, label }: {
-  title: string; detail?: string | null; value?: string; onPress?: () => void; right?: ReactNode; icon?: IconName; label?: string;
+export function Row({ title, detail, detailLines = 2, value, onPress, right, icon, label }: {
+  title: string; detail?: string | null; /** 0 shows all of it. */ detailLines?: number; value?: string; onPress?: () => void; right?: ReactNode; icon?: IconName; label?: string;
 }) {
   const t = useTheme();
   const body = (
@@ -114,7 +114,7 @@ export function Row({ title, detail, value, onPress, right, icon, label }: {
       {icon ? <Icon name={icon} size={22} /> : null}
       <View style={{ flex: 1, paddingVertical: 8 }}>
         <T v="strong" numberOfLines={2}>{title}</T>
-        {detail ? <T v="small" tone="soft" numberOfLines={2}>{detail}</T> : null}
+        {detail ? <T v="small" tone="soft" numberOfLines={detailLines}>{detail}</T> : null}
       </View>
       {value ? <T tabular>{value}</T> : null}
       {onPress && !right && !value ? <Icon name="chevron-right" color={t.soft} /> : null}
@@ -152,7 +152,7 @@ export function Choices<K extends string | number>({ options, value, onChange, l
     );
 }
 
-type FieldProps = Omit<TextInputProps, 'style'> & { label?: string; suffix?: string; error?: string | null; hint?: string; style?: StyleProp<ViewStyle>; inputStyle?: StyleProp<TextStyle>; left?: ReactNode; right?: ReactNode };
+type FieldProps = Omit<TextInputProps, 'style'> & { ref?: Ref<ComponentRef<typeof TextInput>>; label?: string; suffix?: string; error?: string | null; hint?: string; style?: StyleProp<ViewStyle>; inputStyle?: StyleProp<TextStyle>; left?: ReactNode; right?: ReactNode };
 export function Field({ label, suffix, error, hint, style, inputStyle, left, right, onFocus, onBlur, ...rest }: FieldProps) {
   const t = useTheme();
   const quiet = useQuiet();

@@ -10,17 +10,20 @@ const text = (n: number | null, show: (n: number) => string = String) => (n == n
 
 /** The editable numbers of one set, whatever the exercise records. Starts from `from`. */
 export function useSetDraft(from: SetValues, kind: ExerciseKind, unit: WeightUnit) {
-  const [draft, setDraft] = useState<Draft>(() => ({
+  const [start] = useState<Draft>(() => ({
     weight: text(from.weightKg, (kg) => formatWeight(kg, unit)), reps: text(from.reps), seconds: text(from.seconds),
     minutes: text(from.seconds, (s) => String(+(s / 60).toFixed(1))), distance: text(from.meters, (m) => formatDistance(m, unit)),
   }));
+  const [draft, setDraft] = useState(start);
   const num = (k: keyof Draft) => parseNumber(draft[k]);
   const whole = (n: number | null) => (n ? Math.round(n) : null);
   const weight = num('weight');
   const values: SetValues = {
     weightKg: kind === 'weight' ? (weight == null ? null : toKg(weight, unit)) : kind === 'bodyweight' && weight ? toKg(weight, unit) : null,
     reps: kind === 'weight' || kind === 'bodyweight' ? whole(num('reps')) : null,
-    seconds: kind === 'time' ? whole(num('seconds')) : kind === 'cardio' ? whole((num('minutes') ?? 0) * 60) : null,
+    seconds: kind === 'time' ? whole(num('seconds')) : kind !== 'cardio' ? null
+      // Untouched minutes keep the exact seconds that were timed, not the rounded text.
+      : draft.minutes === start.minutes ? from.seconds : whole((num('minutes') ?? 0) * 60),
     meters: kind === 'cardio' && num('distance') ? toMeters(num('distance')!, unit) : null,
   };
   const problem =
@@ -28,7 +31,7 @@ export function useSetDraft(from: SetValues, kind: ExerciseKind, unit: WeightUni
     : (kind === 'weight' || kind === 'bodyweight') && !values.reps ? 'Enter the reps first'
     : kind === 'time' && !values.seconds ? 'Enter the seconds first'
     : kind === 'cardio' && !values.seconds && !values.meters ? 'Enter the time or distance first' : null;
-  return { draft, values, problem, set: (k: keyof Draft) => (v: string) => setDraft((d) => ({ ...d, [k]: v })) };
+  return { draft, values, problem, clear: (k: keyof Draft) => setDraft((d) => ({ ...d, [k]: '' })), set: (k: keyof Draft) => (v: string) => setDraft((d) => ({ ...d, [k]: v })) };
 }
 
 export function SetEntry({ entry, kind, unit }: { entry: ReturnType<typeof useSetDraft>; kind: ExerciseKind; unit: WeightUnit }) {
