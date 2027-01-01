@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, useWindowDimensions, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { DayCard } from '../../components/nutrition';
 import { Card, Icon, IconButton, Screen, T, TextButton } from '../../components/ui';
@@ -10,10 +10,11 @@ import { exerciseSessions, newBests, trainedExercises, workoutsBetween } from '.
 import { addDays, daysBetween, longDate, relativeDayInline, weekStart } from '../../domain/dates';
 import { targetFor } from '../../domain/goals';
 import { NUTRIENT_KEYS, NUTRIENTS, sumNutrients } from '../../domain/nutrients';
-import { best1Rm, trend } from '../../domain/training';
+import { topSet, trend } from '../../domain/training';
 import { formatWeight, fromKg } from '../../domain/units';
 import { useData } from '../../lib/data';
 import { useLive } from '../../lib/live';
+import { describeBest, describeChange } from '../../lib/training';
 import { useToday } from '../../lib/useToday';
 import { useTheme } from '../../theme';
 
@@ -24,18 +25,20 @@ export default function Home() {
   const { db, settings } = useData();
   const { unit } = settings;
   const day = useToday();
+  // On a narrow phone the names matter more than the small chart beside them.
+  const wide = useWindowDimensions().width >= 380;
 
   const food = useLive(() => entriesBetween(db, addDays(day, -6), day), [db, day]);
   const training = useLive(async () => {
     const recent = await workoutsBetween(db, addDays(day, -60), day);
     const lifts = await Promise.all((await trainedExercises(db)).filter((e) => e.kind === 'weight').slice(0, 12).map(async (e) => {
-      const maxes = (await exerciseSessions(db, e.id)).filter((s) => s.day >= addDays(day, -84)).map((s) => best1Rm(s.sets)).filter((m) => m != null).reverse();
-      return { e, maxes };
+      const tops = (await exerciseSessions(db, e.id)).filter((s) => s.day >= addDays(day, -84)).map((s) => topSet(s.sets)).filter((s) => s?.weightKg != null).map((s) => s!).reverse();
+      return { e, tops };
     }));
     return {
       week: recent.filter((w) => w.day >= weekStart(day)), bests: await newBests(db, weekStart(day)), last: recent[0] ?? null,
       // The lifts trained most often say more than whichever came last.
-      lifts: lifts.filter((l) => l.maxes.length > 1).sort((a, b) => b.maxes.length - a.maxes.length).slice(0, 4),
+      lifts: lifts.filter((l) => l.tops.length > 1).sort((a, b) => b.tops.length - a.tops.length).slice(0, 4),
     };
   }, [db, day]);
   const weights = useLive(async () => ({ latest: await latestBodyWeight(db), recent: await bodyWeights(db, addDays(day, -20)) }), [db, day]);
@@ -84,16 +87,16 @@ export default function Home() {
 
       {training?.lifts.length ? (
         <Card style={{ paddingVertical: 12 }}>
-          <T v="heading" accessibilityRole="header" style={{ paddingVertical: 6 }}>Estimated max, 12 weeks</T>
-          {training.lifts.map(({ e, maxes }) => {
-            const now = fromKg(maxes[maxes.length - 1]!, unit), diff = Math.round(now - fromKg(maxes[0]!, unit));
-            const change = diff === 0 ? 'Steady' : `${diff > 0 ? 'Up' : 'Down'} ${Math.abs(diff)} ${unit}`;
+          <View style={{ paddingVertical: 6 }}><T v="heading" accessibilityRole="header">Heaviest sets</T><T v="small" tone="soft">Latest session, and the change over 12 weeks</T></View>
+          {training.lifts.map(({ e, tops }) => {
+            const last = tops[tops.length - 1]!, now = describeBest([last], 'weight', unit);
+            const change = describeChange(tops[0]!, last, unit);
             return (
-              <Pressable key={e.id} accessibilityRole="button" accessibilityLabel={`${e.name}, ${Math.round(now)} ${unit}, ${change}`} onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: e.id } })}
+              <Pressable key={e.id} accessibilityRole="button" accessibilityLabel={`${e.name}, ${now}, ${change.text}`} onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: e.id } })}
                 style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, opacity: pressed ? 0.6 : 1 })}>
-                <View style={{ flex: 1 }}><T v="strong" numberOfLines={1}>{e.name}</T><T v="small" tone={diff > 0 ? 'good' : 'soft'}>{change}</T></View>
-                <Sparkline values={maxes} color={t.accentInk} />
-                <T v="strong" tabular style={{ minWidth: 58, textAlign: 'right' }}>{Math.round(now)} {unit}</T>
+                <View style={{ flex: 1 }}><T v="strong" numberOfLines={1}>{e.name}</T><T v="small" tone={change.up ? 'good' : 'soft'}>{change.text}</T></View>
+                {wide ? <Sparkline values={tops.map((s) => s.weightKg!)} color={t.accentInk} /> : null}
+                <T v="strong" tabular style={{ minWidth: 84, textAlign: 'right' }}>{now}</T>
               </Pressable>
             );
           })}
@@ -135,7 +138,7 @@ function Stat({ label, onPress, children }: { label: string; onPress: () => void
 const midSentence = (s: string) => s[0]!.toLowerCase() + s.slice(1);
 
 function Sparkline({ values, color }: { values: number[]; color: string }) {
-  const w = 92, h = 36, pad = 3;
+  const w = 76, h = 36, pad = 3;
   const lo = Math.min(...values), span = Math.max(...values) - lo || 1;
   const d = values.map((v, i) => `${i ? 'L' : 'M'}${pad + (i / (values.length - 1)) * (w - 2 * pad)},${pad + (1 - (v - lo) / span) * (h - 2 * pad)}`).join(' ');
   return <Svg width={w} height={h} accessibilityElementsHidden importantForAccessibility="no"><Path d={d} stroke={color} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>;

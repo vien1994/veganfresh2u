@@ -175,7 +175,10 @@ describe('history and goals', () => {
     expect(await w.exerciseSessions(db, squat!.id, { before: '2026-12-08' })).toHaveLength(1);
     const before = w.recordsFrom(sessions.slice(1));
     expect(w.newRecord('weight', v(105, 5), before)).toBe('Heaviest weight');
-    expect(w.newRecord('weight', v(100, 6), before)).toBe('Best estimated max');
+    expect(w.newRecord('weight', v(100, 6), before)).toBe('Most reps at this weight');
+    expect(w.newRecord('weight', v(80, 15), before)).toBeNull();
+    expect(w.newRecord('weight', v(100, 6), w.recordsFrom(sessions))).toBe('Most reps at this weight');
+    expect(w.newRecord('bodyweight', v(null, 9), w.recordsFrom([{ workoutId: 0, day: '', sets: [v(null, 8)] }]))).toBe('Most reps');
     expect(w.newRecord('weight', v(100, 5), before)).toBeNull();
     expect(w.newRecord('weight', { ...v(100, 5), seconds: 90 }, before)).toBeNull();
     expect(w.newRecord('weight', v(105, 5), w.recordsFrom([]))).toBeNull();
@@ -193,9 +196,9 @@ describe('history and goals', () => {
     const e = (await w.getExercise(db, squat!.id))!;
     const g = w.goalProgress(e, await w.exerciseSessions(db, squat!.id))!;
     expect(g.reached).toBe(false);
-    expect(g.fraction).toBeCloseTo(116.67 / 140, 3);
+    expect(g.fraction).toBeCloseTo(100 / 140, 3);
     await log('2026-12-02', 'Back squat', [[140, 1]]);
-    expect(w.goalProgress(e, await w.exerciseSessions(db, squat!.id))).toEqual({ fraction: 1, reached: true });
+    expect(w.goalProgress(e, await w.exerciseSessions(db, squat!.id))).toEqual({ fraction: 1, reached: true, bestKg: 140 });
   });
 });
 
