@@ -2,11 +2,12 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useOverlays } from '../components/overlays';
-import { Button, Choices, Field, Screen, Section, T, TextButton } from '../components/ui';
+import { Button, Field, Row, Screen, Section, T, TextButton } from '../components/ui';
 import { latestBodyWeight } from '../db/settings';
 import { today } from '../domain/dates';
 import { ageNow, defaultTarget, suggestFor, type NutritionTargets } from '../domain/goals';
 import { NUTRIENTS, type NutrientKey } from '../domain/nutrients';
+import { describeSchedule } from '../domain/schedule';
 import { formatCount, formatWeight, parseNumber, toKg } from '../domain/units';
 import { useData } from '../lib/data';
 import { useLive } from '../lib/live';
@@ -19,10 +20,10 @@ export default function Goals() {
   const { settings, update } = useData();
   const { toast } = useOverlays();
   // Remounts with the new numbers after the body info is saved.
-  return <Form key={JSON.stringify([settings.targets, settings.body])} settings={settings} update={update} done={() => { toast('Goals saved'); router.back(); }} openBody={() => router.push('/body')} />;
+  return <Form key={JSON.stringify([settings.targets, settings.body])} settings={settings} update={update} done={() => { toast('Goals saved'); router.back(); }} openBody={() => router.push('/body')} openPlan={() => router.push('/plan')} />;
 }
 
-function Form({ settings, update, done, openBody }: Pick<ReturnType<typeof useData>, 'settings' | 'update'> & { done: () => void; openBody: () => void }) {
+function Form({ settings, update, done, openBody, openPlan }: Pick<ReturnType<typeof useData>, 'settings' | 'update'> & { done: () => void; openBody: () => void; openPlan: () => void }) {
   const { unit, body, fromBody } = settings;
   const { db } = useData();
   const now = today();
@@ -31,7 +32,6 @@ function Form({ settings, update, done, openBody }: Pick<ReturnType<typeof useDa
   const fresh = fromBody && body && latest ? suggestFor(body, latest.kg, now).targets : null;
   const outdated = fresh != null && Math.abs(fresh.kcal - (settings.targets.kcal ?? 0)) >= 50;
   const [text, setText] = useState<Partial<Record<NutrientKey, string>>>(() => Object.fromEntries(Object.entries(settings.targets).map(([k, v]) => [k, String(v)])));
-  const [perWeek, setPerWeek] = useState(settings.workoutsPerWeek);
   const [weight, setWeight] = useState(settings.goalWeightKg ? formatWeight(settings.goalWeightKg, unit, 1) : '');
   const [all, setAll] = useState(false);
   const [checked, setChecked] = useState(false);
@@ -50,7 +50,7 @@ function Form({ settings, update, done, openBody }: Pick<ReturnType<typeof useDa
     for (const k of ['kcal' as const, ...MACROS, ...OTHERS]) { const v = num(k); if (v) targets[k] = v; }
     const w = parseNumber(weight);
     const sameMacros = (['kcal', ...MACROS] as NutrientKey[]).every((k) => targets[k] === settings.targets[k]);
-    await update({ targets, fromBody: fromBody && sameMacros, workoutsPerWeek: perWeek, goalWeightKg: w ? toKg(w, unit) : null, goalsSet: true });
+    await update({ targets, fromBody: fromBody && sameMacros, goalWeightKg: w ? toKg(w, unit) : null, goalsSet: true });
     done();
   };
   const set = (k: NutrientKey) => (v: string) => setText((o) => ({ ...o, [k]: v }));
@@ -89,9 +89,8 @@ function Form({ settings, update, done, openBody }: Pick<ReturnType<typeof useDa
           </View>
         ) : null}
       </Section>
-      <Section title="Workouts per week">
-        <Choices wrap label="Workouts per week" value={perWeek} onChange={setPerWeek} options={[1, 2, 3, 4, 5, 6, 7].map((n) => ({ key: n, label: String(n) }))} />
-        <T v="small" tone="soft">To aim for a weight on one lift, open the exercise from Progress.</T>
+      <Section>
+        <Row icon="calendar-check-outline" title="Workout schedule and goals" detail={settings.schedule ? describeSchedule(settings.schedule) : 'Not set yet'} onPress={openPlan} />
       </Section>
       <Section title="Body weight">
         <Field label="Target (optional)" value={weight} onChangeText={setWeight} keyboardType="decimal-pad" suffix={unit} error={checked && optionalBad(weight) ? 'Enter a number, or leave it empty.' : null} />

@@ -1,6 +1,8 @@
 import type { Body, NutritionTargets } from '../domain/goals';
 import type { WeightUnit } from '../domain/units';
 import { addDays, toDay, type Day } from '../domain/dates';
+import type { Schedule } from '../domain/schedule';
+import { inOrder } from './inOrder';
 import type { Db } from './types';
 import type { Slot } from './workouts';
 
@@ -13,7 +15,10 @@ export type Settings = {
   allMicros: boolean;
   /** Calories and macros came from the body info and were not changed by hand since. */
   fromBody: boolean;
-  workoutsPerWeek: number;
+  /** Null until chosen. Nothing may show a workout goal before that. */
+  schedule: Schedule | null;
+  /** Home still offers to set up a schedule and goals. */
+  planPrompt: boolean;
   goalWeightKg: number | null;
   usdaKey: string;
   theme: 'system' | 'light' | 'dark';
@@ -30,16 +35,19 @@ const usesPounds = () => {
 export const defaultSettings = (): Settings => ({
   unit: usesPounds() ? 'lb' : 'kg',
   targets: { kcal: 2000, protein: 120, carbs: 215, fat: 73 }, body: null, fromBody: false, allMicros: false,
-  workoutsPerWeek: 3, goalWeightKg: null, usdaKey: '', theme: 'system', suggest: false, goalsSet: false,
+  schedule: null, planPrompt: true, goalWeightKg: null, usdaKey: '', theme: 'system', suggest: false, goalsSet: false,
 });
 
 export async function loadSettings(db: Db): Promise<Settings> {
   const rows = await db.getAllAsync<{ key: string; value: string }>(`SELECT key, value FROM settings WHERE key NOT IN (${STATE_KEYS.map(() => '?').join(',')})`, [...STATE_KEYS]);
-  return { ...defaultSettings(), ...Object.fromEntries(rows.map((r) => [r.key, JSON.parse(r.value)])) } as Settings;
+  const { workoutsPerWeek, ...saved } = Object.fromEntries(rows.map((r) => [r.key, JSON.parse(r.value) as unknown]));
+  // Up to 1.4 a goal of 3 a week was filled in for everyone and saved along with the food goals. Only another number shows somebody chose it.
+  const chosen = typeof workoutsPerWeek === 'number' && workoutsPerWeek !== 3 ? { schedule: { perWeek: workoutsPerWeek } } : {};
+  return { ...defaultSettings(), ...chosen, ...saved } as Settings;
 }
 
 export async function saveSettings(db: Db, patch: Partial<Settings>) {
-  await db.withTransactionAsync(async () => {
+  await inOrder(db, async () => {
     for (const [key, value] of Object.entries(patch)) {
       await db.runAsync('INSERT INTO settings(key, value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [key, JSON.stringify(value)]);
     }

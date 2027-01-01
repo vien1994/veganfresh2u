@@ -198,7 +198,7 @@ describe('history and goals', () => {
     expect(g.reached).toBe(false);
     expect(g.fraction).toBeCloseTo(100 / 140, 3);
     await log('2026-12-02', 'Back squat', [[140, 1]]);
-    expect(w.goalProgress(e, await w.exerciseSessions(db, squat!.id))).toEqual({ fraction: 1, reached: true, bestKg: 140 });
+    expect(w.goalProgress(e, await w.exerciseSessions(db, squat!.id))).toEqual({ fraction: 1, reached: true, best: 140 });
   });
 });
 
@@ -224,6 +224,30 @@ describe('updating from a version with open workouts', () => {
   });
 });
 
+describe('workout schedule', () => {
+  it('saves quick taps in order', async () => {
+    await Promise.all([[0], [0, 2], [0, 2, 4]].map((days) => saveSettings(db, { schedule: { days } })));
+    expect((await loadSettings(db)).schedule).toEqual({ days: [0, 2, 4] });
+  });
+  const old = (n: number) => db.runAsync("INSERT INTO settings(key, value) VALUES('workoutsPerWeek', ?)", [String(n)]);
+  it('drops the goal nobody chose, and keeps one somebody did', async () => {
+    await old(3);
+    expect((await loadSettings(db)).schedule).toBeNull();
+    await db.runAsync("UPDATE settings SET value = '5' WHERE key = 'workoutsPerWeek'", []);
+    expect((await loadSettings(db)).schedule).toEqual({ perWeek: 5 });
+    await saveSettings(db, { schedule: null });
+    expect((await loadSettings(db)).schedule).toBeNull();
+    expect(await loadSettings(db)).not.toHaveProperty('workoutsPerWeek');
+  });
+  it('lists exercises with goals', async () => {
+    const [bench, plank] = await find('Bench press', 'Plank');
+    await w.setExerciseGoal(db, bench!.id, { weightKg: 100, reps: 5 });
+    await w.setExerciseGoal(db, plank!.id, { weightKg: null, reps: 90 });
+    await log('2026-12-01', 'Bench press', [[80, 6], [90, 3]]);
+    expect((await w.liftGoals(db)).map((g) => [g.e.name, g.best, g.fraction])).toEqual([['Bench press', 80, 0.8], ['Plank', 0, 0]]);
+  });
+});
+
 describe('what is going on right now', () => {
   it('remembers a running set and lined-up exercises, out of settings and backups', async () => {
     const set = { exerciseId: 3, startedAt: 1, stoppedAt: null, warmup: false, weightKg: 60 };
@@ -239,6 +263,7 @@ describe('what is going on right now', () => {
     const settings = await loadSettings(db);
     expect(settings).not.toHaveProperty('timer');
     expect(settings.suggest).toBe(false);
+    expect(settings.schedule).toBeNull();
     expect(await exportBackup(db)).not.toMatch(/startedAt|pending/);
     await saveTimer(db, IDLE);
     expect((await loadTimer(db)).set).toBeNull();

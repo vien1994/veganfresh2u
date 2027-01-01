@@ -2,7 +2,7 @@
   "expo": {
     "name": "Tare",
     "slug": "tare",
-    "version": "1.4.1",
+    "version": "1.5.0",
     "orientation": "portrait",
     "scheme": "tare",
     "icon": "./assets/icon.png",
@@ -13,7 +13,7 @@
     ],
     "android": {
       "package": "app.tare.tracker",
-      "versionCode": 9,
+      "versionCode": 10,
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",
         "monochromeImage": "./assets/android-icon-monochrome.png",
