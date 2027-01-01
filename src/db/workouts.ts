@@ -1,6 +1,7 @@
 import { fromDay, type Day } from '../domain/dates';
 import { nameForMuscles, type Equipment, type ExerciseKind, type Muscle, type SetValues } from '../domain/training';
 import type { Program } from './exercises';
+import { inOrder } from './inOrder';
 import type { Db } from './types';
 
 export type Exercise = {
@@ -159,15 +160,12 @@ async function workoutName(db: Db, id: number): Promise<string> {
 const workoutsOn = (db: Db, day: Day) =>
   db.getAllAsync<WorkoutRow>('SELECT * FROM workouts WHERE day = ? AND ended_at IS NOT NULL ORDER BY started_at, id', [day]);
 
-let queue: Promise<unknown> = Promise.resolve();
-
 /**
  * Runs a change to one day's log, then tidies up after it: exercises and workouts left without sets go,
  * and a name that came from the muscles trained is worked out again. Names someone chose stay.
  */
 function changeDay(db: Db, day: Day, change: () => Promise<void>): Promise<void> {
-  // One at a time and in order: someone typing sets quickly must not lose one to a transaction that is still open.
-  const run = () => db.withTransactionAsync(async () => {
+  return inOrder(db, async () => {
     const auto = new Set<number>();
     for (const w of await workoutsOn(db, day)) if (w.routine_id == null && (w.name === UNNAMED || w.name === await workoutName(db, w.id))) auto.add(w.id);
     await change();
@@ -178,9 +176,6 @@ function changeDay(db: Db, day: Day, change: () => Promise<void>): Promise<void>
       else if (auto.has(w.id) || w.name === UNNAMED) await db.runAsync('UPDATE workouts SET name = ? WHERE id = ?', [await workoutName(db, w.id), w.id]);
     }
   });
-  const result = queue.then(run, run);
-  queue = result.catch(() => undefined);
-  return result;
 }
 
 export type DayLog = { day: Day; name: string; exercises: WorkoutExercise[] };
@@ -355,15 +350,21 @@ export async function newBests(db: Db, since: Day): Promise<number> {
   return beaten.filter(Boolean).length;
 }
 
+/** Every exercise with a goal, and how far along it is. */
+export async function liftGoals(db: Db) {
+  const withGoals = (await listExercises(db)).filter((e) => e.goal_reps != null);
+  return Promise.all(withGoals.map(async (e) => ({ e, ...goalProgress(e, await exerciseSessions(db, e.id))! })));
+}
+
 /** 0 to 1 progress to a goal. For a weight, by the heaviest already lifted for at least that many reps. */
-export function goalProgress(e: Exercise, sessions: Session[]): { fraction: number; reached: boolean; bestKg: number | null } | null {
+export function goalProgress(e: Exercise, sessions: Session[]): { fraction: number; reached: boolean; /** Kilograms for a weight goal, else reps or seconds. */ best: number } | null {
   if (e.goal_reps == null) return null;
   const sets = sessions.flatMap((s) => s.sets);
   if (e.goal_weight_kg == null) {
     const best = Math.max(0, ...sets.map((s) => (e.kind === 'time' ? s.seconds : s.reps) ?? 0));
-    return { fraction: Math.min(1, best / e.goal_reps), reached: best >= e.goal_reps, bestKg: null };
+    return { fraction: Math.min(1, best / e.goal_reps), reached: best >= e.goal_reps, best };
   }
-  const bestKg = Math.max(0, ...sets.filter((s) => (s.reps ?? 0) >= e.goal_reps!).map((s) => s.weightKg ?? 0)) || null;
-  const reached = (bestKg ?? 0) >= e.goal_weight_kg - 1e-6;
-  return { fraction: reached ? 1 : Math.min(0.99, (bestKg ?? 0) / e.goal_weight_kg), reached, bestKg };
+  const bestKg = Math.max(0, ...sets.filter((s) => (s.reps ?? 0) >= e.goal_reps!).map((s) => s.weightKg ?? 0));
+  const reached = bestKg >= e.goal_weight_kg - 1e-6;
+  return { fraction: reached ? 1 : Math.min(0.99, bestKg / e.goal_weight_kg), reached, best: bestKg };
 }

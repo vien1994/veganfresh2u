@@ -10,6 +10,7 @@ import { Button, Choices, Field, Row, Screen, Section, T, TextButton } from '../
 import { APP_VERSION } from '../config';
 import { exportBackup, importBackup } from '../db/backup';
 import { today } from '../domain/dates';
+import { describeSchedule } from '../domain/schedule';
 import { useData } from '../lib/data';
 
 export default function Settings() {
@@ -58,7 +59,8 @@ export default function Settings() {
       </Section>
       <Section>
         <Row icon="human-male-height" title="Body info" detail={settings.body && settings.fromBody ? 'Your goals are worked out from this' : 'Works out your calories, macros, vitamins and minerals'} onPress={() => router.push('/body')} />
-        <Row icon="target" title="Goals" detail="Calories, nutrients, workouts and body weight" onPress={() => router.push('/goals')} />
+        <Row icon="target" title="Food and weight goals" detail="Calories, macros, vitamins, minerals and body weight" onPress={() => router.push('/goals')} />
+        <Row icon="calendar-check-outline" title="Workout schedule and goals" detail={settings.schedule ? describeSchedule(settings.schedule) : 'Not set yet'} onPress={() => router.push('/plan')} />
       </Section>
       <Section title="Suggest weights and reps">
         <T tone="soft" style={{ marginBottom: 4 }}>Works out what to try next from your past sessions. Made for training in a rep range, not to failure.</T>

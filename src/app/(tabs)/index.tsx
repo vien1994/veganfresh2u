@@ -3,18 +3,21 @@ import type { ReactNode } from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { DayCard, MicroCard } from '../../components/nutrition';
-import { Card, Icon, IconButton, Screen, T, TextButton } from '../../components/ui';
+import { useOverlays } from '../../components/overlays';
+import { WeekDays } from '../../components/WeekDays';
+import { Button, Card, Icon, IconButton, Meter, Screen, T, TextButton } from '../../components/ui';
 import { entriesBetween } from '../../db/foods';
 import { bodyWeights, latestBodyWeight } from '../../db/settings';
-import { exerciseSessions, newBests, trainedExercises, workoutsBetween } from '../../db/workouts';
+import { exerciseSessions, liftGoals, newBests, trainedExercises, workoutsBetween } from '../../db/workouts';
 import { addDays, daysBetween, longDate, relativeDayInline, weekStart } from '../../domain/dates';
 import { targetFor } from '../../domain/goals';
 import { NUTRIENT_KEYS, NUTRIENTS, sumNutrients } from '../../domain/nutrients';
+import { nextDay, perWeek } from '../../domain/schedule';
 import { topSet, trend } from '../../domain/training';
 import { formatWeight, fromKg } from '../../domain/units';
 import { useData } from '../../lib/data';
 import { useLive } from '../../lib/live';
-import { describeBest, describeChange } from '../../lib/training';
+import { describeBest, describeChange, describeGoalProgress } from '../../lib/training';
 import { useToday } from '../../lib/useToday';
 import { useTheme } from '../../theme';
 
@@ -22,6 +25,7 @@ import { useTheme } from '../../theme';
 export default function Home() {
   const t = useTheme();
   const router = useRouter();
+  const { toast } = useOverlays();
   const { db, settings, goals, update } = useData();
   const { unit } = settings;
   const day = useToday();
@@ -36,7 +40,7 @@ export default function Home() {
       return { e, tops };
     }));
     return {
-      week: recent.filter((w) => w.day >= weekStart(day)), bests: await newBests(db, weekStart(day)), last: recent[0] ?? null,
+      week: recent.filter((w) => w.day >= weekStart(day)), bests: await newBests(db, weekStart(day)), goals: await liftGoals(db), last: recent[0] ?? null,
       // The lifts trained most often say more than whichever came last.
       lifts: lifts.filter((l) => l.tops.length > 1).sort((a, b) => b.tops.length - a.tops.length).slice(0, 4),
     };
@@ -45,8 +49,11 @@ export default function Home() {
 
   const todays = sumNutrients((food ?? []).filter((e) => e.day === day).map((e) => e.nutrients));
   const low = lowNutrients();
-  const goal = settings.workoutsPerWeek;
+  const { schedule } = settings;
+  const goal = schedule && perWeek(schedule);
   const week = training?.week ?? [];
+  const trainedDays = week.map((w) => w.day);
+  const next = schedule && nextDay(schedule, day, trainedDays);
   const weekSets = week.reduce((n, w) => n + w.sets, 0), bests = training?.bests ?? 0;
 
   /** Lowest vitamins and minerals this week. Skips those most foods did not list: a low total there means nothing. */
@@ -70,22 +77,50 @@ export default function Home() {
       </Stat>
       {!settings.goalsSet ? <TextButton label="These are starter goals. Work out yours" onPress={() => router.push('/body')} style={{ paddingHorizontal: 8, marginBottom: -8 }} /> : null}
 
+      {!schedule && settings.planPrompt ? (
+        <Card style={{ gap: 6, paddingBottom: 10 }}>
+          <T v="heading" accessibilityRole="header">Set your workout schedule and goals</T>
+          <T tone="soft">Pick the days you want to train and the weights you’re aiming for. Your progress shows up here.</T>
+          <Button icon="calendar-check-outline" label="Set it up" onPress={() => router.push('/plan')} style={{ marginTop: 10 }} />
+          <TextButton label="Not now" onPress={() => { void update({ planPrompt: false }); toast('It’s in Settings when you want it'); }} style={{ alignSelf: 'center', paddingHorizontal: 20 }} />
+        </Card>
+      ) : null}
+
       <MicroCard sum={todays} targets={goals} all={settings.allMicros} onToggle={() => void update({ allMicros: !settings.allMicros })} onPress={() => router.push({ pathname: '/nutrients', params: { day, span: 'day' } })} />
 
-      <Stat label={`${week.length} of ${goal} workouts this week, ${weekSets} sets, ${bests} exercises with a new best. Open training progress`} onPress={() => router.navigate({ pathname: '/progress', params: { tab: 'training', at: Date.now() } })}>
+      <Card>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: schedule ? 4 : 10 }}>
+          <T v="heading" accessibilityRole="header">This week</T>
+          {schedule ? <TextButton label="Edit schedule" onPress={() => router.push('/plan')} /> : null}
+        </View>
+        <Stat label={`${goal ? `${week.length} of ${goal}` : week.length} workouts this week, ${weekSets} sets, ${bests} exercises with a new best. Open training progress`} onPress={() => router.navigate({ pathname: '/progress', params: { tab: 'training', at: Date.now() } })}>
+          <View style={{ gap: 14 }}>
+            {schedule && 'days' in schedule ? <WeekDays days={schedule.days} today={day} trained={trainedDays} />
+              : goal ? <View style={{ flexDirection: 'row', gap: 8 }}>{Array.from({ length: Math.max(goal, week.length) }, (_, i) => <View key={i} style={{ flex: 1, height: 10, borderRadius: 5, backgroundColor: i < week.length ? t.accent : t.line }} />)}</View> : null}
+            <View style={{ flexDirection: 'row', gap: 12 }}>
+              {[[goal ? `${week.length} of ${goal}` : String(week.length), !goal && week.length === 1 ? 'Workout' : 'Workouts'], [String(weekSets), 'Sets'], [String(bests), bests === 1 ? 'New best' : 'New bests']].map(([value, name]) => (
+                <View key={name} style={{ flex: 1 }}><T v="heading" numberOfLines={1}>{value}</T><T v="small" tone="soft">{name}</T></View>
+              ))}
+            </View>
+            {training && (next || training.last) ? (
+              <T v="small" tone="soft">{[next ? `Next workout: ${relativeDayInline(next, day)}.` : '', training.last ? `Last trained ${relativeDayInline(training.last.day, day)}: ${training.last.name}.` : ''].filter(Boolean).join(' ')}</T>
+            ) : null}
+          </View>
+        </Stat>
+      </Card>
+
+      {training?.goals.length ? (
         <Card style={{ gap: 14 }}>
-          <T v="heading">This week</T>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            {Array.from({ length: Math.max(goal, week.length) }, (_, i) => <View key={i} style={{ flex: 1, height: 10, borderRadius: 5, backgroundColor: i < week.length ? t.accent : t.line }} />)}
-          </View>
-          <View style={{ flexDirection: 'row', gap: 12 }}>
-            {[[`${week.length} of ${goal}`, 'Workouts'], [String(weekSets), 'Sets'], [String(bests), bests === 1 ? 'New best' : 'New bests']].map(([value, name]) => (
-              <View key={name} style={{ flex: 1 }}><T v="heading" numberOfLines={1}>{value}</T><T v="small" tone="soft">{name}</T></View>
-            ))}
-          </View>
-          {training?.last ? <T v="small" tone="soft">{`Last trained ${relativeDayInline(training.last.day, day)}: ${training.last.name}`}</T> : null}
+          <T v="heading" accessibilityRole="header">Lift goals</T>
+          {training.goals.slice(0, 4).map(({ e, fraction, reached, best }) => (
+            <Stat key={e.id} label={`${e.name}, ${describeGoalProgress(e, best, unit)}${reached ? ', reached' : ''}`} onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: e.id } })}>
+              <T v="smallStrong">{e.name}</T>
+              <Meter fraction={fraction} color={reached ? t.good : t.accent} style={{ marginTop: 5, marginBottom: 4 }} />
+              <T v="small" tone={reached ? 'good' : 'soft'}>{describeGoalProgress(e, best, unit)}{reached ? ', reached' : ''}</T>
+            </Stat>
+          ))}
         </Card>
-      </Stat>
+      ) : null}
 
       {training?.lifts.length ? (
         <Card style={{ paddingVertical: 12 }}>

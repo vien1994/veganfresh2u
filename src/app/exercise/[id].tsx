@@ -1,16 +1,16 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
+import { GoalSheet } from '../../components/GoalSheet';
 import { LineChart, type LinePoint } from '../../components/charts';
-import { Sheet } from '../../components/overlays';
-import { Button, Card, Field, Loading, Meter, Row, Screen, Section, T } from '../../components/ui';
-import { exerciseSessions, getExercise, goalProgress, recordsFrom, setExerciseGoal, type Session } from '../../db/workouts';
+import { Button, Card, Loading, Meter, Row, Screen, Section, T } from '../../components/ui';
+import { exerciseSessions, getExercise, goalProgress, recordsFrom, type Session } from '../../db/workouts';
 import { daysBetween, longDate, shortDate } from '../../domain/dates';
 import { topSet, type ExerciseKind } from '../../domain/training';
-import { formatDuration, formatWeight, fromKg, parseNumber, toKg, type WeightUnit } from '../../domain/units';
+import { formatDuration, formatWeight, fromKg, type WeightUnit } from '../../domain/units';
 import { useData } from '../../lib/data';
-import { dataChanged, useLive } from '../../lib/live';
-import { describeExercise, describeSet, distanceUnit, formatDistance } from '../../lib/training';
+import { useLive } from '../../lib/live';
+import { describeExercise, describeSet, distanceUnit, formatDistance, countOf, describeGoal } from '../../lib/training';
 
 /** The one number that shows progress for this kind of exercise. */
 function measure(kind: ExerciseKind, s: Session, loaded: boolean, unit: WeightUnit): number | null {
@@ -52,8 +52,7 @@ export default function ExerciseDetail() {
   if (r.farthestMeters) records.push(['Farthest', `${formatDistance(r.farthestMeters, unit)} ${distanceUnit(unit)}`]);
 
   const goal = goalProgress(e, sessions);
-  const goalReps = `${e.goal_reps} ${e.goal_reps === 1 ? 'rep' : 'reps'}`;
-  const goalText = e.goal_reps == null ? '' : e.goal_weight_kg != null ? `${formatWeight(e.goal_weight_kg, unit)} ${unit} for ${goalReps}` : `${e.goal_reps} ${e.kind === 'time' ? 'seconds' : 'reps'}`;
+  const goalReps = countOf(e.goal_reps ?? 0, e.kind);
   const lastPoint = points[points.length - 1];
   const change = points.length > 1 ? lastPoint!.value - points[0]!.value : 0;
   const what = byWeight ? 'heaviest set' : e.kind === 'cardio' ? '' : e.kind === 'time' ? 'best hold' : 'best set';
@@ -74,9 +73,9 @@ export default function ExerciseDetail() {
         <Section title="Goal" action={goal ? undefined : null}>
           {goal ? (
             <View style={{ gap: 8 }}>
-              <T v="strong">{goalText}</T>
+              <T v="strong">{describeGoal(e, unit)}</T>
               <Meter fraction={goal.fraction} />
-              <T tone={goal.reached ? 'good' : 'soft'}>{goal.reached ? 'Reached. Time for the next one.' : `${Math.round(goal.fraction * 100)}% there${e.goal_weight_kg == null ? '' : goal.bestKg ? `. Heaviest for ${goalReps} or more: ${formatWeight(goal.bestKg, unit)} ${unit}` : `. No set of ${goalReps} or more yet`}`}</T>
+              <T tone={goal.reached ? 'good' : 'soft'}>{goal.reached ? 'Reached. Time for the next one.' : `${Math.round(goal.fraction * 100)}% there${e.goal_weight_kg == null ? '' : goal.best ? `. Heaviest for ${goalReps} or more: ${formatWeight(goal.best, unit)} ${unit}` : `. No set of ${goalReps} or more yet`}`}</T>
             </View>
           ) : null}
           <Button kind="secondary" label={goal ? 'Change goal' : 'Set a goal'} onPress={() => setEditing(true)} style={{ marginTop: goal ? 12 : 0 }} />
@@ -89,35 +88,7 @@ export default function ExerciseDetail() {
           {sessions.length > limit ? <Button kind="secondary" label="Show more" onPress={() => setLimit(limit + 20)} style={{ marginTop: 12 }} /> : null}
         </Section>
       ) : null}
-      <GoalSheet key={String(editing)} open={editing} onClose={() => setEditing(false)} weighted={e.kind === 'weight'} optionalWeight={e.kind === 'bodyweight'} time={e.kind === 'time'} unit={unit}
-        start={{ weight: e.goal_weight_kg != null ? formatWeight(e.goal_weight_kg, unit) : '', reps: e.goal_reps != null ? String(e.goal_reps) : '' }} canClear={goal != null}
-        onSave={(g) => { void setExerciseGoal(db, id, g).then(dataChanged); setEditing(false); }} />
+      {editing ? <GoalSheet exercise={e} onClose={() => setEditing(false)} /> : null}
     </Screen>
-  );
-}
-
-function GoalSheet({ open, onClose, weighted, optionalWeight, time, unit, start, canClear, onSave }: {
-  open: boolean; onClose: () => void; weighted: boolean; optionalWeight: boolean; time: boolean; unit: WeightUnit; start: { weight: string; reps: string }; canClear: boolean;
-  onSave: (g: { weightKg: number | null; reps: number } | null) => void;
-}) {
-  const [weight, setWeight] = useState(start.weight);
-  const [reps, setReps] = useState(start.reps || (weighted ? '1' : ''));
-  const [error, setError] = useState<string | null>(null);
-  const save = () => {
-    const r = Math.round(parseNumber(reps) ?? 0);
-    const w = parseNumber(weight);
-    if (r < 1 || (weighted && !w) || (weight.trim() && w == null)) { setError(weighted ? 'Enter a weight and at least 1 rep.' : 'Enter a number.'); return; }
-    onSave({ weightKg: w ? toKg(w, unit) : null, reps: r });
-  };
-  return (
-    <Sheet open={open} onClose={onClose} title="Goal">
-      <View style={{ flexDirection: 'row', gap: 12 }}>
-        {weighted || optionalWeight ? <Field style={{ flex: 1 }} label={optionalWeight ? 'Added weight' : 'Weight'} suffix={unit} value={weight} onChangeText={setWeight} keyboardType="decimal-pad" autoFocus={weighted} /> : null}
-        <Field style={{ flex: 1 }} label={time ? 'Seconds' : 'Reps'} value={reps} onChangeText={setReps} keyboardType="number-pad" autoFocus={!weighted} onSubmitEditing={save} />
-      </View>
-      {error ? <T v="small" tone="bad">{error}</T> : null}
-      <Button label="Save goal" onPress={save} />
-      {canClear ? <Button kind="danger" label="Remove goal" onPress={() => onSave(null)} /> : null}
-    </Sheet>
   );
 }

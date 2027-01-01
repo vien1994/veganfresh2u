@@ -11,6 +11,7 @@ import { exerciseSessions, goalProgress, setsPerMuscle, trainedExercises, workou
 import { addDays, dayRange, daysBetween, longDate, relativeDay, shortDate, weekStart } from '../../domain/dates';
 import { targetFor } from '../../domain/goals';
 import { sumNutrients } from '../../domain/nutrients';
+import { perWeek } from '../../domain/schedule';
 import { topSet, trend } from '../../domain/training';
 import { formatCount, formatWeight, fromKg } from '../../domain/units';
 import { useData } from '../../lib/data';
@@ -43,7 +44,8 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 function Training({ weeks }: { weeks: number }) {
   const router = useRouter();
   const today = useToday();
-  const { db, settings: { unit, workoutsPerWeek } } = useData();
+  const { db, settings: { unit, schedule } } = useData();
+  const goal = schedule && perWeek(schedule);
   const start = addDays(weekStart(today), -7 * (weeks - 1));
   const data = useLive(async () => {
     const exercises = await trainedExercises(db);
@@ -63,17 +65,17 @@ function Training({ weeks }: { weeks: number }) {
     const sets = list.reduce((n, w) => n + w.sets, 0);
     return { label: shortDate(from), value: list.length, detail: `Week of ${shortDate(from)}: ${plural(sets, 'set')}` };
   });
-  const hit = bars.filter((b) => b.value >= workoutsPerWeek).length;
+  const hit = goal ? bars.filter((b) => b.value >= goal).length : 0;
   return (
     <>
-      <Card><BarChart data={bars} unit="workouts" goal={{ value: workoutsPerWeek, name: 'your goal' }} headline={plural(data.workouts.length, 'workout')} sub={`Goal met in ${hit} of ${weeks} weeks`}
-        describe={`Workouts per week for ${weeks} weeks. ${data.workouts.length} in total, goal of ${workoutsPerWeek} met in ${hit} weeks.`} /></Card>
+      <Card><BarChart data={bars} unit="workouts" goal={goal ? { value: goal, name: 'your goal' } : undefined} headline={plural(data.workouts.length, 'workout')} sub={goal ? `Goal met in ${hit} of ${weeks} weeks` : `In ${weeks} weeks`}
+        describe={`Workouts per week for ${weeks} weeks. ${data.workouts.length} in total${goal ? `, goal of ${goal} met in ${hit} weeks` : ''}.`} /></Card>
       {data.muscles.length ? <Section title="Sets per muscle, last 7 days"><RankedBars data={data.muscles.map((m) => ({ name: m.muscle, value: m.sets }))} /></Section> : null}
       <Section title="Exercises">
-        {data.rows.map(({ e, goal, now, change }) => (
+        {data.rows.map(({ e, goal: lift, now, change }) => (
           <Row key={e.id} title={e.name} onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: e.id } })}
             detail={[now ? `${describeBest([now], 'weight', unit)}${change ? `, ${change}` : ''}` : plural(e.sessions, 'session'),
-              goal ? (goal.reached ? 'goal reached' : `${Math.round(goal.fraction * 100)}% to goal`) : null].filter(Boolean).join(', ')} />
+              lift ? (lift.reached ? 'goal reached' : `${Math.round(lift.fraction * 100)}% to goal`) : null].filter(Boolean).join(', ')} />
         ))}
       </Section>
     </>
