@@ -62,17 +62,17 @@ export function Section({ title, action, children, style }: { title?: string; ac
 const dim = ({ pressed }: { pressed: boolean }) => (pressed ? { opacity: 0.6 } : null);
 
 export function Button({ label, icon, kind = 'primary', onPress, disabled, busy, style }: {
-  label: string; icon?: IconName; kind?: 'primary' | 'secondary' | 'danger'; onPress: () => void; disabled?: boolean; busy?: boolean; style?: StyleProp<ViewStyle>;
+  label: string; icon?: IconName; kind?: 'primary' | 'secondary' | 'danger' | 'finish'; onPress: () => void; disabled?: boolean; busy?: boolean; style?: StyleProp<ViewStyle>;
 }) {
   const t = useTheme();
   const quiet = useQuiet();
-  const color = kind === 'primary' ? t.onAccent : kind === 'danger' ? t.bad : t.ink;
+  const color = kind === 'primary' || kind === 'finish' ? t.onAccent : kind === 'danger' ? t.bad : t.ink;
   return (
     <Pressable
       accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled, busy: !!busy }} disabled={disabled || busy} onPress={onPress}
       style={({ pressed }) => [{
         minHeight: 54, borderRadius: 27, paddingHorizontal: 20, flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center',
-        backgroundColor: kind === 'primary' ? t.accent : quiet, opacity: disabled ? 0.4 : pressed ? 0.75 : 1,
+        backgroundColor: kind === 'primary' ? t.accent : kind === 'finish' ? t.finish : quiet, opacity: disabled ? 0.4 : pressed ? 0.75 : 1,
       }, style]}>
       {busy ? <ActivityIndicator color={color} /> : icon ? <Icon name={icon} size={22} color={color} /> : null}
       <T v="strong" style={{ color, textAlign: 'center', flexShrink: 1 }}>{label}</T>

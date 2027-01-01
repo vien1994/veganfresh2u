@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useIsFocused, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Keyboard } from 'react-native';
+import { Keyboard, View } from 'react-native';
 import { useOverlays } from '../../components/overlays';
 import { RestBar } from '../../components/RestBar';
 import { Button, Loading, Screen, T } from '../../components/ui';
@@ -100,13 +100,21 @@ export default function TimerTab() {
   const finish = () => {
     const done = exercises.filter((x) => x.sets.length);
     const count = done.reduce((n, x) => n + x.sets.length, 0);
+    const before = latest.current ?? IDLE;
     Keyboard.dismiss();
     void cancelRestAlert();
     update({ ...IDLE, hidden: { day, ids: [...hidden, ...done.map((x) => x.exercise.id)] } });
     setOpenId(null);
-    void log.dropEmpty();
+    const dropped = log.dropEmpty();
+    // The button is big and close to Skip, so a slip must cost nothing.
+    toast(count ? `Workout finished, ${count} ${count === 1 ? 'set' : 'sets'} logged` : 'Timer cleared', () => {
+      void dropped.then((putBack) => putBack()).then(() => {
+        const left = before.rest ? (before.rest.endsAt - Date.now()) / 1000 : 0;
+        update({ ...before, rest: before.rest && left > 0 ? restFor(left, before.rest.next) : null });
+        router.navigate('/timer');
+      });
+    });
     if (!count) return;
-    toast(`${count} ${count === 1 ? 'set' : 'sets'} saved in your log`);
     router.navigate({ pathname: '/workouts', params: { day, at: Date.now() } });
   };
   const askFinish = () => {
@@ -116,9 +124,14 @@ export default function TimerTab() {
   const rest = timer.rest;
 
   return (
-    <Screen tab title="Timer" topOn={`${current?.exercise.id}:${clock != null}`} right={exercises.length ? <Button kind="secondary" label="Finish" onPress={askFinish} style={{ minHeight: 48 }} /> : undefined}
-      footer={running ? <Button label="Set done" icon="stop" onPress={stop} style={{ minHeight: 76, borderRadius: 38 }} />
-        : rest ? <RestBar rest={rest} onAdd={(s) => update({ rest: restFor(Math.max(0, (rest.endsAt - Date.now()) / 1000) + s, rest.next) })} onSkip={() => { void cancelRestAlert(); update({ rest: null }); }} /> : undefined}>
+    <Screen tab title="Timer" topOn={`${current?.exercise.id}:${clock != null}`}
+      footer={exercises.length ? (
+        <View style={{ gap: 10 }}>
+          {running ? <Button label="Set done" icon="stop" onPress={stop} style={{ minHeight: 76, borderRadius: 38 }} />
+        : rest ? <RestBar rest={rest} onAdd={(s) => update({ rest: restFor(Math.max(0, (rest.endsAt - Date.now()) / 1000) + s, rest.next) })} onSkip={() => { void cancelRestAlert(); update({ rest: null }); }} /> : null}
+          <Button kind="finish" icon="check" label="Finish workout" onPress={askFinish} />
+        </View>
+      ) : undefined}>
       <T tone="soft" style={{ paddingHorizontal: 6 }}>{exercises.length ? `Sets you time go into ${day === today ? 'today’s' : 'yesterday’s'} log.` : 'Pick what you’re training. Start a set, lift, then tap how many you got. It all goes into today’s log.'}</T>
       {shown.map((x) => {
         const id = x.exercise.id;
