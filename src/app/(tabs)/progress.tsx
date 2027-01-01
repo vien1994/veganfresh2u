@@ -11,10 +11,11 @@ import { exerciseSessions, goalProgress, setsPerMuscle, trainedExercises, workou
 import { addDays, dayRange, daysBetween, longDate, relativeDay, shortDate, weekStart } from '../../domain/dates';
 import { targetFor } from '../../domain/goals';
 import { sumNutrients } from '../../domain/nutrients';
-import { best1Rm, trend } from '../../domain/training';
+import { topSet, trend } from '../../domain/training';
 import { formatCount, formatWeight, fromKg } from '../../domain/units';
 import { useData } from '../../lib/data';
 import { dataChanged, useLive } from '../../lib/live';
+import { describeBest, describeChange } from '../../lib/training';
 import { useToday } from '../../lib/useToday';
 
 type Tab = 'training' | 'nutrition' | 'body';
@@ -49,11 +50,11 @@ function Training({ weeks }: { weeks: number }) {
     const rows = await Promise.all(exercises.slice(0, 25).map(async (e) => {
       const sessions = await exerciseSessions(db, e.id);
       const inRange = sessions.filter((s) => s.day >= start);
-      const now = best1Rm(inRange[0]?.sets ?? []), then = best1Rm(inRange[inRange.length - 1]?.sets ?? []);
-      return { e, goal: goalProgress(e, sessions), now, change: now != null && then != null && inRange.length > 1 ? now - then : null };
+      const now = topSet(inRange[0]?.sets ?? []), then = topSet(inRange[inRange.length - 1]?.sets ?? []);
+      return { e, goal: goalProgress(e, sessions), now: now?.weightKg ? now : null, change: now && then && inRange.length > 1 ? describeChange(then, now, unit).text.toLowerCase() : null };
     }));
     return { workouts: await workoutsBetween(db, start, today), muscles: await setsPerMuscle(db, addDays(today, -6), today), rows };
-  }, [db, start, today]);
+  }, [db, start, today, unit]);
   if (!data) return <Loading />;
   if (!data.rows.length) return <Empty title="No workouts yet" text="Log a few sets to see your weeks, muscles and lifts here." action="Go to Workouts" onPress={() => router.navigate('/workouts')} />;
   const bars = Array.from({ length: weeks }, (_, i) => {
@@ -71,7 +72,7 @@ function Training({ weeks }: { weeks: number }) {
       <Section title="Exercises">
         {data.rows.map(({ e, goal, now, change }) => (
           <Row key={e.id} title={e.name} onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: e.id } })}
-            detail={[now != null ? `Max about ${Math.round(fromKg(now, unit))} ${unit}${change ? `, ${change > 0 ? 'up' : 'down'} ${Math.abs(fromKg(change, unit)).toFixed(0)}` : ''}` : plural(e.sessions, 'session'),
+            detail={[now ? `${describeBest([now], 'weight', unit)}${change ? `, ${change}` : ''}` : plural(e.sessions, 'session'),
               goal ? (goal.reached ? 'goal reached' : `${Math.round(goal.fraction * 100)}% to goal`) : null].filter(Boolean).join(', ')} />
         ))}
       </Section>

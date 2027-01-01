@@ -6,7 +6,7 @@ import { Sheet } from '../../components/overlays';
 import { Button, Card, Field, Loading, Meter, Row, Screen, Section, T } from '../../components/ui';
 import { exerciseSessions, getExercise, goalProgress, recordsFrom, setExerciseGoal, type Session } from '../../db/workouts';
 import { daysBetween, longDate, shortDate } from '../../domain/dates';
-import { best1Rm, type ExerciseKind } from '../../domain/training';
+import { topSet, type ExerciseKind } from '../../domain/training';
 import { formatDuration, formatWeight, fromKg, parseNumber, toKg, type WeightUnit } from '../../domain/units';
 import { useData } from '../../lib/data';
 import { dataChanged, useLive } from '../../lib/live';
@@ -18,8 +18,8 @@ function measure(kind: ExerciseKind, s: Session, loaded: boolean, unit: WeightUn
   if (kind === 'cardio') { const m = max(s.sets.map((x) => x.meters)); return m ? +formatDistance(m, unit) : (max(s.sets.map((x) => x.seconds)) ?? 0) / 60 || null; }
   if (kind === 'time') return max(s.sets.map((x) => x.seconds));
   if (kind === 'bodyweight' && !loaded) return max(s.sets.map((x) => x.reps));
-  const e = best1Rm(s.sets);
-  return e == null ? null : fromKg(e, unit);
+  const kg = topSet(s.sets)?.weightKg;
+  return kg ? fromKg(kg, unit) : null;
 }
 
 export default function ExerciseDetail() {
@@ -40,25 +40,23 @@ export default function ExerciseDetail() {
   const first = sessions[sessions.length - 1];
   const points: LinePoint[] = [...sessions].reverse().flatMap((s) => {
     const value = measure(e.kind, s, loaded, unit);
-    return value == null ? [] : [{ x: daysBetween(first!.day, s.day), value: +value.toFixed(1), label: shortDate(s.day), detail: `${longDate(s.day)}: ${s.sets.map((x) => describeSet(x, e.kind, unit)).join(', ')}` }];
+    return value == null ? [] : [{ x: daysBetween(first!.day, s.day), value: +value.toFixed(2), label: shortDate(s.day), detail: `${longDate(s.day)}: ${s.sets.map((x) => describeSet(x, e.kind, unit)).join(', ')}` }];
   });
   const r = recordsFrom(sessions);
   const records: [string, string][] = [];
-  if (r.heaviestKg) {
-    const top = Math.max(...sessions.flatMap((s) => s.sets).filter((s) => s.weightKg === r.heaviestKg).map((s) => s.reps ?? 0));
-    records.push(['Heaviest weight', `${formatWeight(r.heaviestKg, unit)} ${unit} × ${top}`]);
-  }
-  if (r.best1RmKg) records.push(['Estimated one-rep max', `${Math.round(fromKg(r.best1RmKg, unit))} ${unit}`]);
+  const top = topSet(sessions.flatMap((s) => s.sets));
+  if (top?.weightKg) records.push(['Heaviest weight', `${formatWeight(top.weightKg, unit)} ${unit} × ${top.reps}`]);
   if (!byWeight && r.mostReps) records.push(['Most reps', String(r.mostReps)]);
   if (e.kind === 'time' && r.longestSeconds) records.push(['Longest hold', `${r.longestSeconds} s`]);
   if (e.kind === 'cardio' && r.longestSeconds) records.push(['Longest session', formatDuration(r.longestSeconds)]);
   if (r.farthestMeters) records.push(['Farthest', `${formatDistance(r.farthestMeters, unit)} ${distanceUnit(unit)}`]);
 
   const goal = goalProgress(e, sessions);
-  const goalText = e.goal_reps == null ? '' : e.goal_weight_kg != null ? `${formatWeight(e.goal_weight_kg, unit)} ${unit} for ${e.goal_reps} ${e.goal_reps === 1 ? 'rep' : 'reps'}` : `${e.goal_reps} ${e.kind === 'time' ? 'seconds' : 'reps'}`;
+  const goalReps = `${e.goal_reps} ${e.goal_reps === 1 ? 'rep' : 'reps'}`;
+  const goalText = e.goal_reps == null ? '' : e.goal_weight_kg != null ? `${formatWeight(e.goal_weight_kg, unit)} ${unit} for ${goalReps}` : `${e.goal_reps} ${e.kind === 'time' ? 'seconds' : 'reps'}`;
   const lastPoint = points[points.length - 1];
   const change = points.length > 1 ? lastPoint!.value - points[0]!.value : 0;
-  const what = byWeight ? 'estimated max' : e.kind === 'cardio' ? '' : e.kind === 'time' ? 'best hold' : 'best set';
+  const what = byWeight ? 'heaviest set' : e.kind === 'cardio' ? '' : e.kind === 'time' ? 'best hold' : 'best set';
 
   return (
     <Screen back title={e.name}>
@@ -68,7 +66,7 @@ export default function ExerciseDetail() {
           <LineChart points={points} unit={measured} headline={`${lastPoint!.value} ${measured} ${what}`.trim()}
             sub={points.length > 1 ? `${change >= 0 ? 'Up' : 'Down'} ${Math.abs(+change.toFixed(1))} ${measured} since ${points[0]!.label}` : 'Train it again to see a trend'}
             describe={`${e.name}: ${points.length} sessions, from ${points[0]!.value} to ${lastPoint!.value} ${measured}`} />
-          {byWeight ? <T v="small" tone="soft">Estimated from your best set with the Epley formula. Tap the chart for a session.</T> : null}
+          {byWeight ? <T v="small" tone="soft">Each point is your heaviest set that day. Tap one to see every set.</T> : null}
         </Card>
       ) : <T tone="soft" style={{ paddingVertical: 24 }}>No sets logged yet. Your progress shows up here after your first workout with it.</T>}
 
@@ -78,7 +76,7 @@ export default function ExerciseDetail() {
             <View style={{ gap: 8 }}>
               <T v="strong">{goalText}</T>
               <Meter fraction={goal.fraction} />
-              <T tone={goal.reached ? 'good' : 'soft'}>{goal.reached ? 'Reached. Time for the next one.' : `${Math.round(goal.fraction * 100)}% there${e.goal_weight_kg != null ? ', by estimated max' : ''}`}</T>
+              <T tone={goal.reached ? 'good' : 'soft'}>{goal.reached ? 'Reached. Time for the next one.' : `${Math.round(goal.fraction * 100)}% there${e.goal_weight_kg == null ? '' : goal.bestKg ? `. Heaviest for ${goalReps} or more: ${formatWeight(goal.bestKg, unit)} ${unit}` : `. No set of ${goalReps} or more yet`}`}</T>
             </View>
           ) : null}
           <Button kind="secondary" label={goal ? 'Change goal' : 'Set a goal'} onPress={() => setEditing(true)} style={{ marginTop: goal ? 12 : 0 }} />

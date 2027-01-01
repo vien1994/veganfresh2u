@@ -1,6 +1,6 @@
 import type { LastTime } from '../db/workouts';
 import { relativeDay } from '../domain/dates';
-import type { SetValues, ExerciseKind } from '../domain/training';
+import { topSet, type ExerciseKind, type SetValues } from '../domain/training';
 import { formatDuration, formatWeight, type WeightUnit } from '../domain/units';
 
 const METERS_PER_MILE = 1609.344;
@@ -31,10 +31,19 @@ export const describeExercise = (e: { muscle: string; equipment: string }) => (e
 
 /** The headline of a session: its heaviest set, longest hold, or distance. */
 export function describeBest(sets: SetValues[], kind: ExerciseKind, unit: WeightUnit): string {
-  const score = (s: SetValues) => (kind === 'cardio' ? s.meters ?? s.seconds ?? 0 : kind === 'time' ? s.seconds ?? 0 : (s.weightKg ?? 0) * 1000 + (s.reps ?? 0));
-  const best = sets.reduce<SetValues | null>((a, b) => (!a || score(b) > score(a) ? b : a), null);
+  const far = (s: SetValues) => (kind === 'cardio' ? s.meters ?? s.seconds ?? 0 : s.seconds ?? 0);
+  const best = kind === 'weight' || kind === 'bodyweight' ? topSet(sets) : sets.reduce<SetValues | null>((a, b) => (!a || far(b) > far(a) ? b : a), null);
   if (!best) return '';
   return kind === 'weight' ? `${formatWeight(best.weightKg ?? 0, unit)} ${unit} × ${best.reps ?? 0}` : describeSet(best, kind, unit);
+}
+
+/** How the heaviest set moved: in weight or, at the same weight, in reps. */
+export function describeChange(from: SetValues, to: SetValues, unit: WeightUnit): { text: string; up: boolean } {
+  const kg = (to.weightKg ?? 0) - (from.weightKg ?? 0), reps = (to.reps ?? 0) - (from.reps ?? 0);
+  const by = Math.abs(kg) > 0.01 ? kg : reps;
+  if (!by) return { text: 'Steady', up: false };
+  const amount = by === kg ? `${formatWeight(Math.abs(kg), unit)} ${unit}` : `${Math.abs(reps)} ${Math.abs(reps) === 1 ? 'rep' : 'reps'}`;
+  return { text: `${by > 0 ? 'Up' : 'Down'} ${amount}`, up: by > 0 };
 }
 
 export const describeLast = (last: LastTime | undefined, kind: ExerciseKind, unit: WeightUnit) =>

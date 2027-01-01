@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { estimate1Rm, incrementKg, nameForMuscles, planNext, platesPerSide, trend } from '../src/domain/training';
+import { incrementKg, nameForMuscles, planNext, platesPerSide, topSet, trend } from '../src/domain/training';
 import { formatWeight, toKg } from '../src/domain/units';
 import { addDays, dayRange, daysBetween, weekStart } from '../src/domain/dates';
-import { describeSets } from '../src/lib/training';
+import { describeChange, describeSets } from '../src/lib/training';
 
 const lb = (n: number) => toKg(n, 'lb');
 const session = (weight: number, ...reps: number[]) => reps.map((r) => ({ weightKg: weight ? lb(weight) : null, reps: r }));
@@ -51,10 +51,11 @@ describe('progression', () => {
   });
 });
 
-it('estimates one-rep max', () => {
-  expect(estimate1Rm(100, 1)).toBe(100);
-  expect(estimate1Rm(100, 10)).toBeCloseTo(133.33);
-  expect(estimate1Rm(100, 20)).toBeNull();
+it('finds the heaviest set, then the one with most reps', () => {
+  const [a, b, c] = [{ weightKg: 100, reps: 5 }, { weightKg: 100, reps: 7 }, { weightKg: 80, reps: 20 }];
+  expect(topSet([a!, b!, c!])).toBe(b);
+  expect(topSet([{ weightKg: null, reps: 12 }, { weightKg: null, reps: 15 }])).toEqual({ weightKg: null, reps: 15 });
+  expect(topSet([{ weightKg: 100, reps: null }])).toBeNull();
 });
 
 it('loads the bar', () => {
@@ -94,5 +95,11 @@ describe('describing a session', () => {
   it('names a weight once while it stays the same', () => {
     expect(describeSets([set(60, 9), set(60, 8), set(55, 10), set(60, 5)], 'weight', 'kg')).toBe('60 × 9, 8, 55 × 10, 60 × 5');
     expect(describeSets([set(null, 20), set(null, 15)], 'bodyweight', 'kg')).toBe('20 reps, 15 reps');
+  });
+  it('says how the heaviest set moved', () => {
+    expect(describeChange(set(60, 9), set(65, 6), 'kg')).toEqual({ text: 'Up 5 kg', up: true });
+    expect(describeChange(set(60, 9), set(60, 10), 'kg')).toEqual({ text: 'Up 1 rep', up: true });
+    expect(describeChange(set(60, 9), set(55, 12), 'kg')).toEqual({ text: 'Down 5 kg', up: false });
+    expect(describeChange(set(60, 9), set(60, 9), 'kg').text).toBe('Steady');
   });
 });

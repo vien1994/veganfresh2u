@@ -51,8 +51,5 @@ export const noteFor = (x: WorkoutExercise, past: Past, unit: WeightUnit, sugges
 export const suggestedReps = (x: WorkoutExercise, past: Past | undefined, suggest: boolean) =>
   (suggest ? (past?.plan.sets[working(x).length] ?? past?.plan.sets[past.plan.sets.length - 1])?.reps ?? null : null);
 
-/** Reps to centre the number grid on. `known` is false when there is no history to go by. */
-export function repsNear(x: WorkoutExercise, past: Past | undefined): { reps: number; known: boolean } {
-  const before = sameSetLastTime(x, past)?.reps;
-  return before ? { reps: before, known: true } : { reps: working(x).pop()?.reps ?? 8, known: false };
-}
+/** What the same set got last time, if there was one. */
+export const repsLastTime = (x: WorkoutExercise, past: Past | undefined) => sameSetLastTime(x, past)?.reps ?? null;

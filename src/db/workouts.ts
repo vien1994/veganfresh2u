@@ -1,5 +1,5 @@
 import { fromDay, type Day } from '../domain/dates';
-import { best1Rm, estimate1Rm, nameForMuscles, type Equipment, type ExerciseKind, type Muscle, type SetValues } from '../domain/training';
+import { nameForMuscles, type Equipment, type ExerciseKind, type Muscle, type SetValues } from '../domain/training';
 import type { Program } from './exercises';
 import type { Db } from './types';
 
@@ -316,13 +316,14 @@ export const trainedExercises = (db: Db) =>
      JOIN workout_exercises we ON we.exercise_id = e.id JOIN workouts w ON w.id = we.workout_id
      WHERE w.ended_at IS NOT NULL GROUP BY e.id ORDER BY max(w.started_at) DESC, sessions DESC`, []);
 
-export type Records = { best1RmKg: number | null; heaviestKg: number | null; mostReps: number | null; longestSeconds: number | null; farthestMeters: number | null };
+export type Records = { /** Every set with a weight, to compare reps at the same one. */ loaded: { weightKg: number; reps: number }[]; heaviestKg: number | null; mostReps: number | null; longestSeconds: number | null; farthestMeters: number | null };
 
 export function recordsFrom(sessions: Session[]): Records {
   const all = sessions.flatMap((s) => s.sets);
   const max = (xs: (number | null)[]) => xs.reduce<number | null>((m, x) => (x != null && x > 0 && (m == null || x > m) ? x : m), null);
   return {
-    best1RmKg: best1Rm(all), heaviestKg: max(all.filter((s) => s.reps).map((s) => s.weightKg)), mostReps: max(all.map((s) => s.reps)),
+    loaded: all.flatMap((s) => (s.weightKg && s.reps ? [{ weightKg: s.weightKg, reps: s.reps }] : [])),
+    heaviestKg: max(all.filter((s) => s.reps).map((s) => s.weightKg)), mostReps: max(all.map((s) => s.reps)),
     longestSeconds: max(all.map((s) => s.seconds)), farthestMeters: max(all.map((s) => s.meters)),
   };
 }
@@ -333,8 +334,13 @@ export function newRecord(kind: ExerciseKind, set: SetValues, before: Records): 
   if (kind === 'time') return beats(set.seconds, before.longestSeconds) ? 'Longest hold' : null;
   if (kind === 'cardio') return beats(set.meters, before.farthestMeters) ? 'Farthest distance' : null;
   if (set.reps && beats(set.weightKg, before.heaviestKg)) return 'Heaviest weight';
-  if (beats(estimate1Rm(set.weightKg, set.reps), before.best1RmKg)) return 'Best estimated max';
-  if (kind === 'bodyweight' && !set.weightKg && beats(set.reps, before.mostReps)) return 'Most reps';
+  if (set.weightKg && set.reps) {
+    const { weightKg, reps } = set;
+    // Only for a weight used before: fifteen reps with a weight never tried is a lighter set, not a feat.
+    const tried = before.loaded.some((s) => Math.abs(s.weightKg - weightKg) < 0.01);
+    return tried && before.loaded.every((s) => s.weightKg < weightKg - 0.01 || s.reps < reps) ? 'Most reps at this weight' : null;
+  }
+  if (kind === 'bodyweight' && beats(set.reps, before.mostReps)) return 'Most reps';
   return null;
 }
 
@@ -349,16 +355,15 @@ export async function newBests(db: Db, since: Day): Promise<number> {
   return beaten.filter(Boolean).length;
 }
 
-/** 0 to 1 progress to a weight-for-reps goal, compared by estimated max so any rep count counts. */
-export function goalProgress(e: Exercise, sessions: Session[]): { fraction: number; reached: boolean } | null {
+/** 0 to 1 progress to a goal. For a weight, by the heaviest already lifted for at least that many reps. */
+export function goalProgress(e: Exercise, sessions: Session[]): { fraction: number; reached: boolean; bestKg: number | null } | null {
   if (e.goal_reps == null) return null;
   const sets = sessions.flatMap((s) => s.sets);
   if (e.goal_weight_kg == null) {
     const best = Math.max(0, ...sets.map((s) => (e.kind === 'time' ? s.seconds : s.reps) ?? 0));
-    return { fraction: Math.min(1, best / e.goal_reps), reached: best >= e.goal_reps };
+    return { fraction: Math.min(1, best / e.goal_reps), reached: best >= e.goal_reps, bestKg: null };
   }
-  const goalWeight = e.goal_weight_kg, goalReps = e.goal_reps;
-  const reached = sets.some((s) => (s.weightKg ?? 0) >= goalWeight - 1e-6 && (s.reps ?? 0) >= goalReps);
-  const goalMax = goalReps === 1 ? goalWeight : goalWeight * (1 + goalReps / 30);
-  return { fraction: reached ? 1 : Math.min(0.99, (best1Rm(sets) ?? 0) / goalMax), reached };
+  const bestKg = Math.max(0, ...sets.filter((s) => (s.reps ?? 0) >= e.goal_reps!).map((s) => s.weightKg ?? 0)) || null;
+  const reached = (bestKg ?? 0) >= e.goal_weight_kg - 1e-6;
+  return { fraction: reached ? 1 : Math.min(0.99, (bestKg ?? 0) / e.goal_weight_kg), reached, bestKg };
 }

@@ -29,19 +29,12 @@ export function nameForMuscles(perSet: Muscle[]): string {
 
 export type SetValues = { weightKg: number | null; reps: number | null; seconds: number | null; meters: number | null };
 
-/** Estimated one-rep max (Epley). Above 12 reps the formula is unreliable, so it returns null. */
-export function estimate1Rm(weightKg: number | null, reps: number | null): number | null {
-  if (!weightKg || !reps || reps > 12) return null;
-  return reps === 1 ? weightKg : weightKg * (1 + reps / 30);
-}
-
-export function best1Rm(sets: Pick<SetValues, 'weightKg' | 'reps'>[]): number | null {
-  let best: number | null = null;
-  for (const s of sets) {
-    const e = estimate1Rm(s.weightKg, s.reps);
-    if (e != null && (best == null || e > best)) best = e;
-  }
-  return best;
+/** The heaviest set, and the one with most reps when several share that weight. Null without any reps. */
+export function topSet<S extends Pick<SetValues, 'weightKg' | 'reps'>>(sets: S[]): S | null {
+  return sets.filter((s) => s.reps).reduce<S | null>((best, s) => {
+    const more = best == null ? 1 : (s.weightKg ?? 0) - (best.weightKg ?? 0) || s.reps! - best.reps!;
+    return more > 0 ? s : best;
+  }, null);
 }
 
 const LOWER: Muscle[] = ['Quads', 'Hamstrings', 'Glutes'];

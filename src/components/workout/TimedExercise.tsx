@@ -4,7 +4,7 @@ import type { SetClock } from '../../db/settings';
 import type { WorkoutExercise, WorkoutSet } from '../../db/workouts';
 import type { SetValues } from '../../domain/training';
 import { formatDuration, formatWeight, parseNumber, toKg, type WeightUnit } from '../../domain/units';
-import { noteFor, repsNear, startWeight, suggestedReps, working, type Past } from '../../lib/workoutPlan';
+import { noteFor, repsLastTime, startWeight, suggestedReps, working, type Past } from '../../lib/workoutPlan';
 import { useTheme } from '../../theme';
 import { BigStepper } from '../BigStepper';
 import { PlateDiagram } from '../plates';
@@ -16,6 +16,9 @@ type Props = {
   x: WorkoutExercise; past: Past; unit: WeightUnit; suggest: boolean; clock: SetClock | null; onStart: (s: Pick<SetClock, 'warmup' | 'weightKg'>) => void; onDiscard: () => void;
   onLog: (v: SetValues, warmup: boolean) => void; onProblem: (text: string) => void; onMenu: () => void; onEdit: (s: WorkoutSet) => void;
 };
+
+/** The number pad for reps. Anything past it can be typed. */
+const PER_ROW = 5, MOST_REPS = 50;
 
 const lifts = (x: WorkoutExercise) => x.exercise.kind === 'weight' || x.exercise.kind === 'bodyweight';
 
@@ -66,9 +69,8 @@ function Result({ x, past, unit, suggest, clock, stoppedAt, onLog, onProblem, on
   const seconds = Math.max(1, Math.round((stoppedAt - clock.startedAt) / 1000));
   const entry = useSetDraft({ weightKg: clock.weightKg, reps: null, seconds, meters: null }, kind, unit);
   const [typing, setTyping] = useState(false);
-  const near = repsNear(x, past);
+  const before = repsLastTime(x, past);
   const aim = suggestedReps(x, past, suggest);
-  const first = Math.max(1, near.reps - 5);
   const save = (v: SetValues) => {
     if (kind === 'weight' && v.weightKg == null) onProblem('Enter the weight first');
     else onLog(lifts(x) ? { ...v, seconds } : v, clock.warmup);
@@ -85,8 +87,8 @@ function Result({ x, past, unit, suggest, clock, stoppedAt, onLog, onProblem, on
   return (
     <>
       <View style={{ paddingHorizontal: 4 }}>
-        <T v="title">How many did you get?</T>
-        <T v="small" tone="soft">{`That took ${formatDuration(seconds)}.${near.known ? ` Last time you got ${near.reps}.` : ''}${aim ? ` You were going for ${aim}.` : ''}`}</T>
+        <T v="title">How many reps?</T>
+        <T v="small" tone="soft">{`That took ${formatDuration(seconds)}.${before ? ` Last time you got ${before}.` : ''}${aim ? ` You were going for ${aim}.` : ''}`}</T>
       </View>
       {typing ? (
         <>
@@ -95,25 +97,26 @@ function Result({ x, past, unit, suggest, clock, stoppedAt, onLog, onProblem, on
         </>
       ) : (
         <>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4, marginVertical: -12 }}>
+            <TextButton label="Type it or fix the weight" onPress={() => setTyping(true)} />
+            <TextButton label="Throw away" tone="bad" onPress={onDiscard} />
+          </View>
+          {/* Runs down the page from 1, so the screen shows as many as fit and the rest are a scroll away. */}
           <View style={{ gap: 8 }}>
-            {[0, 4, 8].map((row) => (
+            {Array.from({ length: MOST_REPS / PER_ROW }, (_, row) => (
               <View key={row} style={{ flexDirection: 'row', gap: 8 }}>
-                {[0, 1, 2, 3].map((i) => {
-                  const n = first + row + i;
-                  const before = near.known && n === near.reps;
+                {Array.from({ length: PER_ROW }, (_, i) => {
+                  const n = row * PER_ROW + i + 1;
+                  const same = n === before;
                   return (
-                    <Pressable key={n} accessibilityRole="button" accessibilityLabel={`${n} ${n === 1 ? 'rep' : 'reps'}${before ? ', same as last time' : ''}`} onPress={() => save({ ...entry.values, reps: n })}
-                      style={({ pressed }) => ({ flex: 1, minHeight: 60, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? t.accent : before ? t.accentWell : t.well })}>
-                      {({ pressed }) => <T v="title" tabular maxFontSizeMultiplier={1.15} style={{ fontSize: 24, color: pressed ? t.onAccent : before ? t.accentInk : t.ink }}>{n}</T>}
+                    <Pressable key={n} accessibilityRole="button" accessibilityLabel={`${n} ${n === 1 ? 'rep' : 'reps'}${same ? ', same as last time' : ''}`} onPress={() => save({ ...entry.values, reps: n })}
+                      style={({ pressed }) => ({ flex: 1, minHeight: 56, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? t.accent : same ? t.accentWell : t.well })}>
+                      {({ pressed }) => <T v="title" tabular maxFontSizeMultiplier={1.15} style={{ fontSize: 23, color: pressed ? t.onAccent : same ? t.accentInk : t.ink }}>{n}</T>}
                     </Pressable>
                   );
                 })}
               </View>
             ))}
-          </View>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4, marginVertical: -6 }}>
-            <TextButton label="Other number or weight" onPress={() => setTyping(true)} />
-            <TextButton label="Throw away" tone="bad" onPress={onDiscard} />
           </View>
         </>
       )}
