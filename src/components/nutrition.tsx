@@ -1,10 +1,10 @@
 import { Pressable, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { targetFor, type NutritionTargets } from '../domain/goals';
-import { formatAmount, LABEL_ORDER, NUTRIENTS, type NutrientKey, type Nutrients } from '../domain/nutrients';
+import { formatAmount, LABEL_ORDER, NUTRIENTS, type NutrientKey, type Nutrients, type NutrientTotals } from '../domain/nutrients';
 import { formatCount } from '../domain/units';
 import { useTheme } from '../theme';
-import { Card, Meter, T } from './ui';
+import { Card, Icon, Meter, T, TextButton } from './ui';
 
 const MACROS = [{ key: 'protein', label: 'Protein' }, { key: 'carbs', label: 'Carbs' }, { key: 'fat', label: 'Fat' }] as const;
 
@@ -52,6 +52,48 @@ export function DayCard({ totals, targets }: { totals: Nutrients; targets: Nutri
           );
         })}
       </View>
+    </Card>
+  );
+}
+
+/** The ones food labels have to list, so they usually have data, and the ones people most often ask about. */
+const MAIN_MICROS: NutrientKey[] = ['sodium', 'potassium', 'calcium', 'iron', 'vitD', 'vitC', 'magnesium', 'zinc'];
+const ALL_MICROS: NutrientKey[] = [...MAIN_MICROS, ...LABEL_ORDER.filter((k) => NUTRIENTS[k].group !== 'macro' && k !== 'kcal' && !MAIN_MICROS.includes(k))];
+
+const short = (n: number) => (n < 10 ? String(+n.toFixed(1)) : formatCount(n));
+
+/** Vitamins and minerals as bars, like the macros. Says so when foods left a nutrient out, since a low bar would then mislead. */
+export function MicroCard({ sum, targets, all, onToggle, onPress }: { sum: NutrientTotals; targets: NutritionTargets; all: boolean; onToggle: () => void; onPress: () => void }) {
+  const t = useTheme();
+  const keys = all ? ALL_MICROS : MAIN_MICROS;
+  const rows = keys.map((k) => {
+    const { label, unit, kind } = NUTRIENTS[k];
+    const goal = targetFor(k, targets) ?? 0, known = sum.reported[k] ?? 0;
+    const eaten = sum.totals[k] ?? 0, unknown = sum.count > 0 && known === 0, partial = known > 0 && known < sum.count;
+    const limit = kind === 'limit', over = limit && eaten > goal;
+    return {
+      k, unknown, partial, over, fraction: goal ? eaten / goal : 0, name: k === 'b5' ? 'Vitamin B5' : limit ? `${label}, max` : label,
+      amount: unknown ? 'Not listed' : `${short(eaten)}${partial ? '+' : ''} / ${short(goal)} ${unit}`,
+    };
+  });
+  return (
+    <Card style={{ paddingBottom: 8 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Vitamins and minerals today. Open all nutrients" onPress={onPress} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
+          <T v="heading" style={{ flex: 1 }}>Vitamins and minerals</T><Icon name="chevron-right" color={t.soft} />
+        </View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14 }}>
+          {rows.map((r) => (
+            <View key={r.k} accessible accessibilityLabel={`${r.name}, ${r.amount}${r.over ? ', over the limit' : ''}`} style={{ width: '47%' }}>
+              <T v="smallStrong" numberOfLines={1}>{r.name}</T>
+              <Meter fraction={r.fraction} color={r.over ? t.bad : t.accent} style={{ marginTop: 5, marginBottom: 4, opacity: r.unknown ? 0.5 : 1 }} />
+              <T v="small" tone={r.over ? 'bad' : 'soft'} numberOfLines={1}>{r.amount}</T>
+            </View>
+          ))}
+        </View>
+        {rows.some((r) => r.partial) ? <T v="small" tone="soft" style={{ marginTop: 12 }}>+ means some foods didn’t list it, so you may have had more.</T> : null}
+      </Pressable>
+      <TextButton label={all ? 'Show fewer' : `Show all ${ALL_MICROS.length}`} onPress={onToggle} />
     </Card>
   );
 }

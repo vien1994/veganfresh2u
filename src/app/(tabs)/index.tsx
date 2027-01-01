@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { DayCard } from '../../components/nutrition';
+import { DayCard, MicroCard } from '../../components/nutrition';
 import { Card, Icon, IconButton, Screen, T, TextButton } from '../../components/ui';
 import { entriesBetween } from '../../db/foods';
 import { bodyWeights, latestBodyWeight } from '../../db/settings';
@@ -22,7 +22,7 @@ import { useTheme } from '../../theme';
 export default function Home() {
   const t = useTheme();
   const router = useRouter();
-  const { db, settings, goals } = useData();
+  const { db, settings, goals, update } = useData();
   const { unit } = settings;
   const day = useToday();
   // On a narrow phone the names matter more than the small chart beside them.
@@ -69,6 +69,8 @@ export default function Home() {
         <DayCard totals={todays.totals} targets={goals} />
       </Stat>
       {!settings.goalsSet ? <TextButton label="These are starter goals. Work out yours" onPress={() => router.push('/body')} style={{ paddingHorizontal: 8, marginBottom: -8 }} /> : null}
+
+      <MicroCard sum={todays} targets={goals} all={settings.allMicros} onToggle={() => void update({ allMicros: !settings.allMicros })} onPress={() => router.push({ pathname: '/nutrients', params: { day, span: 'day' } })} />
 
       <Stat label={`${week.length} of ${goal} workouts this week, ${weekSets} sets, ${bests} exercises with a new best. Open training progress`} onPress={() => router.navigate({ pathname: '/progress', params: { tab: 'training', at: Date.now() } })}>
         <Card style={{ gap: 14 }}>
