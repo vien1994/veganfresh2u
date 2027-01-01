@@ -3,15 +3,13 @@ import { View } from 'react-native';
 import { useOverlays } from '../components/overlays';
 import { Button, Card, Screen, T } from '../components/ui';
 import { PROGRAMS } from '../db/exercises';
-import { listRoutines } from '../db/workouts';
+import { addProgram, listRoutines } from '../db/workouts';
 import { useData } from '../lib/data';
-import { useLive } from '../lib/live';
-import { useTraining } from '../lib/training';
+import { dataChanged, useLive } from '../lib/live';
 
 export default function Programs() {
   const router = useRouter();
   const { db } = useData();
-  const { install } = useTraining();
   const { toast } = useOverlays();
   const saved = useLive(() => listRoutines(db), [db]);
   return (
@@ -26,7 +24,7 @@ export default function Programs() {
             <View style={{ gap: 8, marginVertical: 14 }}>
               {p.routines.map((r) => <View key={r.name}><T v="smallStrong">{r.name}</T><T v="small" tone="soft">{r.slots.map(([n]) => n).join(', ')}</T></View>)}
             </View>
-            <Button kind="secondary" label={added ? 'Added' : 'Add these workouts'} disabled={added || !saved} onPress={() => { void install(p).then(() => { toast(`${p.name} added to Train`); router.back(); }); }} />
+            <Button kind="secondary" label={added ? 'Added' : 'Add these workouts'} disabled={added || !saved} onPress={() => { void addProgram(db, p).then(() => { dataChanged(); toast(`${p.name} added`); router.back(); }); }} />
           </Card>
         );
       })}

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
-import type { WorkoutExercise, WorkoutSet } from '../../db/workouts';
+import { newRecord, type Records, type WorkoutExercise, type WorkoutSet } from '../../db/workouts';
 import type { WeightUnit } from '../../domain/units';
 import { describeSet } from '../../lib/training';
 import { useTheme } from '../../theme';
@@ -8,11 +8,12 @@ import { Sheet } from '../overlays';
 import { SetEntry, useSetDraft } from '../SetEntry';
 import { Button, Card, Icon, IconButton, T } from '../ui';
 
-const menuLabel = (x: WorkoutExercise) => `${x.exercise.name}: swap, move, change or remove`;
+const menuLabel = (x: WorkoutExercise) => `${x.exercise.name}: history, change or remove`;
 
 /** The card of an exercise you can log to: name, one line about it, and the sets so far. */
-export function ExerciseCard({ x, note, good, unit, onMenu, onEdit, children }: {
-  x: WorkoutExercise; note: string; good?: boolean; unit: WeightUnit; onMenu: () => void; onEdit: (s: WorkoutSet) => void; children: ReactNode;
+export function ExerciseCard({ x, note, good, before, unit, onMenu, onEdit, onAdd, children }: {
+  x: WorkoutExercise; note: string; good?: boolean; /** Records up to this day, to mark the sets that beat them. */ before: Records; unit: WeightUnit;
+  onMenu: () => void; onEdit: (s: WorkoutSet) => void; /** Shows a button for another set. */ onAdd?: () => void; children?: ReactNode;
 }) {
   const t = useTheme();
   const done = x.sets.filter((s) => s.done);
@@ -25,15 +26,21 @@ export function ExerciseCard({ x, note, good, unit, onMenu, onEdit, children }: 
         </View>
         <IconButton round icon="dots-vertical" label={menuLabel(x)} onPress={onMenu} />
       </View>
-      {done.length ? (
+      {done.length || onAdd ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {done.map((s) => (
-            <Pressable key={s.id} accessibilityRole="button" accessibilityLabel={`${s.warmup ? 'Warm-up' : 'Set'} ${describeSet(s, x.exercise.kind, unit)}. Edit`} hitSlop={5} onPress={() => onEdit(s)}
+          {done.map((s) => { const record = s.warmup ? null : newRecord(x.exercise.kind, s, before); return (
+            <Pressable key={s.id} accessibilityRole="button" accessibilityLabel={`${s.warmup ? 'Warm-up' : 'Set'} ${describeSet(s, x.exercise.kind, unit)}${record ? `, new record: ${record.toLowerCase()}` : ''}. Edit`} hitSlop={5} onPress={() => onEdit(s)}
               style={({ pressed }) => ({ minHeight: 38, borderRadius: 19, paddingLeft: 10, paddingRight: 13, flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: s.warmup ? t.well : t.goodWell, opacity: pressed ? 0.6 : 1 })}>
-              <Icon name={s.warmup ? 'fire' : 'check'} size={17} color={s.warmup ? t.soft : t.good} />
+              <Icon name={s.warmup ? 'fire' : record ? 'trophy' : 'check'} size={17} color={s.warmup ? t.soft : t.good} />
               <T v="smallStrong" tone={s.warmup ? 'soft' : 'ink'}>{describeSet(s, x.exercise.kind, unit)}</T>
             </Pressable>
-          ))}
+          ); })}
+          {onAdd ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={`Add a set of ${x.exercise.name}`} hitSlop={5} onPress={onAdd}
+              style={({ pressed }) => ({ minHeight: 38, borderRadius: 19, paddingLeft: 9, paddingRight: 14, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: t.accentWell, opacity: pressed ? 0.6 : 1 })}>
+              <Icon name="plus" size={18} color={t.accentInk} /><T v="smallStrong" tone="accentInk">Set</T>
+            </Pressable>
+          ) : null}
         </View>
       ) : null}
       {children}
@@ -41,13 +48,12 @@ export function ExerciseCard({ x, note, good, unit, onMenu, onEdit, children }: 
   );
 }
 
-export function ClosedExercise({ x, detail, complete, onOpen, onMenu }: { x: WorkoutExercise; detail: string; complete: boolean; onOpen: () => void; onMenu: () => void }) {
+export function ClosedExercise({ x, detail, onOpen, onMenu }: { x: WorkoutExercise; detail: string; onOpen: () => void; onMenu: () => void }) {
   const t = useTheme();
   return (
     <Card style={{ borderRadius: 22, paddingVertical: 4, paddingRight: 6, flexDirection: 'row', alignItems: 'center' }}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${x.exercise.name}, ${detail}. Open`} onPress={onOpen} style={({ pressed }) => ({ flex: 1, minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 10, opacity: pressed ? 0.6 : 1 })}>
-        {complete ? <Icon name="check-circle" color={t.good} /> : null}
-        <View style={{ flex: 1, paddingVertical: 8 }}><T v="strong">{x.exercise.name}</T><T v="small" tone="soft" numberOfLines={2}>{detail}</T></View>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${x.exercise.name}, ${detail}. Open`} onPress={onOpen} style={({ pressed }) => ({ flex: 1, minHeight: 60, justifyContent: 'center', paddingVertical: 8, opacity: pressed ? 0.6 : 1 })}>
+        <T v="strong">{x.exercise.name}</T><T v="small" tone="soft" numberOfLines={2}>{detail}</T>
       </Pressable>
       <IconButton icon="dots-vertical" color={t.soft} label={menuLabel(x)} onPress={onMenu} />
     </Card>

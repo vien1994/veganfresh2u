@@ -5,7 +5,7 @@ import { dataChanged } from '../lib/live';
 import { Sheet, useOverlays } from './overlays';
 import { Button, Field, T } from './ui';
 
-/** Names a workout and keeps it on the Train screen. */
+/** Names a workout, so its exercises can be added to another day in one go. */
 export function SaveWorkout({ plan, suggestion, onClose }: { plan: Plan | null; suggestion: string; onClose: () => void }) {
   const { db } = useData();
   const { toast } = useOverlays();
@@ -16,7 +16,7 @@ export function SaveWorkout({ plan, suggestion, onClose }: { plan: Plan | null; 
     await saveRoutine(db, { id: null, name: name.trim(), slots: plan.slots });
     dataChanged();
     onClose();
-    toast(`${name.trim()} saved. Start it any time from Train.`);
+    toast(`${name.trim()} saved. Find it under Add exercise.`);
   };
   return (
     <Sheet open={plan != null} onClose={onClose} title="Save this workout">

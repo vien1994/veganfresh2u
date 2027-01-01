@@ -20,9 +20,9 @@ export default function FoodDiary() {
   const { db, settings } = useData();
   const { toast } = useOverlays();
   const today = useToday();
-  const params = useLocalSearchParams<{ day?: string }>();
+  const params = useLocalSearchParams<{ day?: string; at?: string }>();
   const [day, setDay] = useState(params.day ?? today);
-  useEffect(() => { if (params.day) setDay(params.day); }, [params.day]);
+  useEffect(() => { if (params.day) setDay(params.day); }, [params.day, params.at]);
   useEffect(() => { setDay((d) => (d === addDays(today, -1) ? today : d)); }, [today]);
 
   const entries = useLive(() => entriesBetween(db, day, day), [db, day]);

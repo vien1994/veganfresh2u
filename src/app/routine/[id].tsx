@@ -47,10 +47,10 @@ export default function EditRoutine() {
     setOpen(i + by);
   };
   const add = () => {
-    askForExercises((list) => {
-      void slotsFor(db, list).then((more) => { setSlots((s) => [...(s ?? []), ...more]); setDirty(true); });
+    const ask = askForExercises((p) => {
+      if ('exercises' in p) void slotsFor(db, p.exercises).then((more) => { setSlots((s) => [...(s ?? []), ...more]); setDirty(true); });
     });
-    router.push('/pick-exercise');
+    router.push({ pathname: '/pick-exercise', params: { ask } });
   };
   const leave = () => { setDirty(false); setTimeout(() => router.back(), 0); };
   const save = async () => {

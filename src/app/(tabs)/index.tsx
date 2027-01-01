@@ -1,47 +1,50 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { DayCard } from '../../components/nutrition';
-import { Button, Card, Icon, IconButton, Screen, T, TextButton } from '../../components/ui';
-import { WeighIn } from '../../components/WeighIn';
+import { Card, Icon, IconButton, Screen, T, TextButton } from '../../components/ui';
 import { entriesBetween } from '../../db/foods';
 import { bodyWeights, latestBodyWeight } from '../../db/settings';
-import { activeWorkoutId, getWorkout, planFrom, workoutsBetween } from '../../db/workouts';
-import { addDays, daysBetween, longDate, relativeDay, relativeDayInline, weekStart } from '../../domain/dates';
-import { mealForHour } from '../../domain/food';
+import { exerciseSessions, trainedExercises, workoutsBetween } from '../../db/workouts';
+import { addDays, daysBetween, longDate, relativeDayInline, weekStart } from '../../domain/dates';
 import { targetFor } from '../../domain/goals';
 import { NUTRIENT_KEYS, NUTRIENTS, sumNutrients } from '../../domain/nutrients';
-import { trend } from '../../domain/training';
-import { formatWeight, fromKg } from '../../domain/units';
+import { best1Rm, trend } from '../../domain/training';
+import { formatCount, formatWeight, fromKg } from '../../domain/units';
 import { useData } from '../../lib/data';
 import { useLive } from '../../lib/live';
-import { useTraining } from '../../lib/training';
 import { useToday } from '../../lib/useToday';
 import { useTheme } from '../../theme';
 
-export default function Today() {
+/** Where things stand. Nothing is logged from here: each card opens the place its numbers come from. */
+export default function Home() {
   const t = useTheme();
   const router = useRouter();
   const { db, settings } = useData();
-  const { start } = useTraining();
+  const { unit } = settings;
   const day = useToday();
-  const [weighing, setWeighing] = useState(false);
 
   const food = useLive(() => entriesBetween(db, addDays(day, -6), day), [db, day]);
   const training = useLive(async () => {
-    const [latest] = await workoutsBetween(db, addDays(day, -60), day);
+    const recent = await workoutsBetween(db, addDays(day, -60), day);
+    const lifts = await Promise.all((await trainedExercises(db)).filter((e) => e.kind === 'weight').slice(0, 12).map(async (e) => {
+      const maxes = (await exerciseSessions(db, e.id)).filter((s) => s.day >= addDays(day, -84)).map((s) => best1Rm(s.sets)).filter((m) => m != null).reverse();
+      return { e, maxes };
+    }));
     return {
-      active: await activeWorkoutId(db), week: (await workoutsBetween(db, weekStart(day), day)).length,
-      last: latest ? await getWorkout(db, latest.id) : null,
+      week: recent.filter((w) => w.day >= weekStart(day)), last: recent[0] ?? null,
+      // The lifts trained most often say more than whichever came last.
+      lifts: lifts.filter((l) => l.maxes.length > 1).sort((a, b) => b.maxes.length - a.maxes.length).slice(0, 4),
     };
   }, [db, day]);
   const weights = useLive(async () => ({ latest: await latestBodyWeight(db), recent: await bodyWeights(db, addDays(day, -20)) }), [db, day]);
 
   const todays = sumNutrients((food ?? []).filter((e) => e.day === day).map((e) => e.nutrients));
   const low = lowNutrients();
-  const meal = mealForHour(new Date().getHours());
   const goal = settings.workoutsPerWeek;
+  const week = training?.week ?? [];
+  const weekSets = week.reduce((n, w) => n + w.sets, 0), weekLifted = week.reduce((n, w) => n + w.volumeKg, 0);
 
   /** Lowest vitamins and minerals this week. Skips those most foods did not list: a low total there means nothing. */
   function lowNutrients() {
@@ -58,44 +61,59 @@ export default function Today() {
   const change = line.length >= 4 ? fromKg(line[line.length - 1]! - line[0]!, settings.unit) : null;
 
   return (
-    <Screen tab title="Today" subtitle={longDate(day)} right={<IconButton round icon="tune-variant" label="Settings" onPress={() => router.push('/settings')} />}>
-      <DayCard totals={todays.totals} targets={settings.targets} />
-      {!settings.goalsSet ? <TextButton label="These are starter goals. Set your own" onPress={() => router.push('/goals')} style={{ paddingHorizontal: 8 }} /> : null}
-      <View style={{ flexDirection: 'row', gap: 10, marginTop: settings.goalsSet ? 12 : 0 }}>
-        <Button style={{ flex: 1 }} label="Scan food" icon="barcode-scan" onPress={() => router.push({ pathname: '/scan', params: { day, meal } })} />
-        <Button style={{ flex: 1 }} kind="secondary" label="Search" icon="magnify" onPress={() => router.push({ pathname: '/add', params: { day, meal } })} />
-      </View>
+    <Screen tab title="Home" subtitle={longDate(day)} right={<IconButton round icon="tune-variant" label="Settings" onPress={() => router.push('/settings')} />}>
+      <Stat label="Calories and macros today. Open food" onPress={() => router.navigate({ pathname: '/food', params: { day, at: Date.now() } })}>
+        <DayCard totals={todays.totals} targets={settings.targets} />
+      </Stat>
+      {!settings.goalsSet ? <TextButton label="These are starter goals. Set your own" onPress={() => router.push('/goals')} style={{ paddingHorizontal: 8, marginBottom: -8 }} /> : null}
 
-      <Card style={{ gap: 14 }}>
-        <View accessible style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between' }}>
-          <T v="heading">Workouts</T>
-          <T v="small" tone="soft">{training ? `${training.week} of ${goal} this week` : ''}</T>
-        </View>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          {Array.from({ length: Math.max(goal, training?.week ?? 0) }, (_, i) => <View key={i} style={{ flex: 1, height: 10, borderRadius: 5, backgroundColor: i < (training?.week ?? 0) ? t.accent : t.line }} />)}
-        </View>
-        {!training ? null : training.active != null ? <Button label="Resume workout" icon="play" onPress={() => router.push('/workout')} /> : (
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Tile accent title="Pick exercises" detail="Build as you go" onPress={() => router.navigate('/train')} />
-            {training.last ? <Tile title={`Repeat ${relativeDay(training.last.day, day)}`} detail={training.last.name} onPress={() => void start(planFrom(training.last!))} />
-              : <Tile title="Browse programs" detail="If you want a plan" onPress={() => router.push('/programs')} />}
+      <Stat label={`${week.length} of ${goal} workouts this week, ${weekSets} sets, ${formatCount(fromKg(weekLifted, unit))} ${unit} lifted. Open training progress`} onPress={() => router.navigate({ pathname: '/progress', params: { tab: 'training', at: Date.now() } })}>
+        <Card style={{ gap: 14 }}>
+          <T v="heading">This week</T>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {Array.from({ length: Math.max(goal, week.length) }, (_, i) => <View key={i} style={{ flex: 1, height: 10, borderRadius: 5, backgroundColor: i < week.length ? t.accent : t.line }} />)}
           </View>
-        )}
-      </Card>
+          <View style={{ flexDirection: 'row', gap: 12 }}>
+            {[[`${week.length} of ${goal}`, 'Workouts'], [String(weekSets), 'Sets'], [formatCount(fromKg(weekLifted, unit)), `${unit} lifted`]].map(([value, name]) => (
+              <View key={name} style={{ flex: 1 }}><T v="heading" numberOfLines={1}>{value}</T><T v="small" tone="soft">{name}</T></View>
+            ))}
+          </View>
+          {training?.last ? <T v="small" tone="soft">{`Last trained ${relativeDayInline(training.last.day, day)}: ${training.last.name}`}</T> : null}
+        </Card>
+      </Stat>
 
-      <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14 }}>
-        <View style={{ flex: 1 }}>
-          <T v="heading">{weights?.latest ? `${formatWeight(weights.latest.kg, settings.unit, 1)} ${settings.unit}` : 'Body weight'}</T>
-          <T v="small" tone="soft">
-            {!weights?.latest ? 'Weigh in to see your trend' : change == null ? `Weighed ${relativeDayInline(weights.latest.day, day)}` : Math.abs(change) < 0.1 ? 'Steady for 3 weeks' : `${change < 0 ? 'Down' : 'Up'} ${Math.abs(change).toFixed(1)} in 3 weeks`}
-          </T>
-        </View>
-        {line.length >= 4 ? <Sparkline values={line} color={t.accentInk} /> : null}
-        <IconButton round icon="plus" label="Weigh in" onPress={() => setWeighing(true)} />
-      </Card>
+      {training?.lifts.length ? (
+        <Card style={{ paddingVertical: 12 }}>
+          <T v="heading" accessibilityRole="header" style={{ paddingVertical: 6 }}>Estimated max, 12 weeks</T>
+          {training.lifts.map(({ e, maxes }) => {
+            const now = fromKg(maxes[maxes.length - 1]!, unit), diff = Math.round(now - fromKg(maxes[0]!, unit));
+            const change = diff === 0 ? 'Steady' : `${diff > 0 ? 'Up' : 'Down'} ${Math.abs(diff)} ${unit}`;
+            return (
+              <Pressable key={e.id} accessibilityRole="button" accessibilityLabel={`${e.name}, ${Math.round(now)} ${unit}, ${change}`} onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: e.id } })}
+                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, opacity: pressed ? 0.6 : 1 })}>
+                <View style={{ flex: 1 }}><T v="strong" numberOfLines={1}>{e.name}</T><T v="small" tone={diff > 0 ? 'good' : 'soft'}>{change}</T></View>
+                <Sparkline values={maxes} color={t.accentInk} />
+                <T v="strong" tabular style={{ minWidth: 58, textAlign: 'right' }}>{Math.round(now)} {unit}</T>
+              </Pressable>
+            );
+          })}
+        </Card>
+      ) : null}
+
+      <Stat label="Body weight. Open its progress" onPress={() => router.navigate({ pathname: '/progress', params: { tab: 'body', at: Date.now() } })}>
+        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14 }}>
+          <View style={{ flex: 1 }}>
+            <T v="heading">{weights?.latest ? `${formatWeight(weights.latest.kg, unit, 1)} ${unit}` : 'Body weight'}</T>
+            <T v="small" tone="soft">
+              {!weights?.latest ? 'No weigh-ins yet' : change == null ? `Weighed ${relativeDayInline(weights.latest.day, day)}` : Math.abs(change) < 0.1 ? 'Steady for 3 weeks' : `${change < 0 ? 'Down' : 'Up'} ${Math.abs(change).toFixed(1)} in 3 weeks`}
+            </T>
+          </View>
+          {line.length >= 4 ? <Sparkline values={line} color={t.accentInk} /> : <Icon name="chevron-right" color={t.soft} />}
+        </Card>
+      </Stat>
 
       {low.length ? (
-        <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/nutrients', params: { day, span: 'week' } })} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+        <Stat label="Nutrients low this week. Open nutrients" onPress={() => router.push({ pathname: '/nutrients', params: { day, span: 'week' } })}>
           <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 }}>
             <View style={{ flex: 1 }}>
               <T v="strong">Low this week</T>
@@ -103,25 +121,18 @@ export default function Today() {
             </View>
             <Icon name="chevron-right" color={t.soft} />
           </Card>
-        </Pressable>
+        </Stat>
       ) : null}
-      <WeighIn open={weighing} onClose={() => setWeighing(false)} day={day} current={weights?.latest?.kg ?? null} />
     </Screen>
   );
 }
 
+function Stat({ label, onPress, children }: { label: string; onPress: () => void; children: ReactNode }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>{children}</Pressable>;
+}
+
 /** "Vitamin B12" becomes "vitamin B12". */
 const midSentence = (s: string) => s[0]!.toLowerCase() + s.slice(1);
-
-function Tile({ title, detail, accent, onPress }: { title: string; detail: string; accent?: boolean; onPress: () => void }) {
-  const t = useTheme();
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ flex: 1, borderRadius: 20, paddingVertical: 14, paddingHorizontal: 16, backgroundColor: accent ? t.accentWell : t.well, opacity: pressed ? 0.6 : 1 })}>
-      <T v="strong" tone={accent ? 'accentInk' : 'ink'} numberOfLines={2}>{title}</T>
-      <T v="small" tone="soft" numberOfLines={1}>{detail}</T>
-    </Pressable>
-  );
-}
 
 function Sparkline({ values, color }: { values: number[]; color: string }) {
   const w = 92, h = 36, pad = 3;

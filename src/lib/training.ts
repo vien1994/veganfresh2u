@@ -1,27 +1,7 @@
-import { useRouter } from 'expo-router';
-import type { Program } from '../db/exercises';
-import { addProgram, startWorkout, type LastTime, type Plan } from '../db/workouts';
+import type { LastTime } from '../db/workouts';
 import { relativeDay } from '../domain/dates';
 import type { SetValues, ExerciseKind } from '../domain/training';
 import { formatDuration, formatWeight, type WeightUnit } from '../domain/units';
-import { useData } from './data';
-import { dataChanged } from './live';
-
-export function useTraining() {
-  const router = useRouter();
-  const { db } = useData();
-  return {
-    async start(plan: Plan | null) {
-      await startWorkout(db, plan);
-      dataChanged();
-      router.push('/workout');
-    },
-    async install(program: Program) {
-      await addProgram(db, program);
-      dataChanged();
-    },
-  };
-}
 
 const METERS_PER_MILE = 1609.344;
 export const distanceUnit = (unit: WeightUnit) => (unit === 'lb' ? 'mi' : 'km');
@@ -42,10 +22,6 @@ export function describeSets(sets: SetValues[], kind: ExerciseKind, unit: Weight
     return same ? String(s.reps ?? 0) : describeSet(s, kind, unit);
   }).join(', ');
 }
-
-/** A set with how long it took, when that was timed. */
-export const describeTimed = (s: SetValues, kind: ExerciseKind, unit: WeightUnit) =>
-  `${describeSet(s, kind, unit)}${s.seconds && (kind === 'weight' || kind === 'bodyweight') ? ` in ${formatDuration(s.seconds)}` : ''}`;
 
 export const slotSummary = (s: { sets: number; repMin: number; repMax: number; kind: ExerciseKind }) =>
   s.kind === 'cardio' ? `${s.repMin}–${s.repMax} min`

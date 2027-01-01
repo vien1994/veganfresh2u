@@ -4,7 +4,7 @@ import type { SetClock } from '../../db/settings';
 import type { WorkoutExercise, WorkoutSet } from '../../db/workouts';
 import type { SetValues } from '../../domain/training';
 import { formatDuration, formatWeight, parseNumber, toKg, type WeightUnit } from '../../domain/units';
-import { lastLine, likelyWeight, repsNear, working, type Past } from '../../lib/workoutPlan';
+import { noteFor, repsNear, startWeight, suggestedReps, working, type Past } from '../../lib/workoutPlan';
 import { useTheme } from '../../theme';
 import { BigStepper } from '../BigStepper';
 import { PlateDiagram } from '../plates';
@@ -13,7 +13,7 @@ import { Button, T, TextButton } from '../ui';
 import { ExerciseCard, WarmupToggle } from './parts';
 
 type Props = {
-  x: WorkoutExercise; past: Past; unit: WeightUnit; clock: SetClock | null; onStart: (s: Pick<SetClock, 'warmup' | 'weightKg'>) => void; onDiscard: () => void;
+  x: WorkoutExercise; past: Past; unit: WeightUnit; suggest: boolean; clock: SetClock | null; onStart: (s: Pick<SetClock, 'warmup' | 'weightKg'>) => void; onDiscard: () => void;
   onLog: (v: SetValues, warmup: boolean) => void; onProblem: (text: string) => void; onMenu: () => void; onEdit: (s: WorkoutSet) => void;
 };
 
@@ -21,9 +21,9 @@ const lifts = (x: WorkoutExercise) => x.exercise.kind === 'weight' || x.exercise
 
 /** Start, lift, done, then say what you got. Nothing about the result is assumed beforehand. */
 export function TimedExercise(p: Props) {
-  const { x, past, unit, clock } = p;
+  const { x, past, unit, suggest, clock } = p;
   return (
-    <ExerciseCard x={x} unit={unit} note={lastLine(x, past, unit)} onMenu={p.onMenu} onEdit={p.onEdit}>
+    <ExerciseCard x={x} unit={unit} before={past.records} note={noteFor(x, past, unit, suggest)} good={suggest && past.plan.action === 'add-weight'} onMenu={p.onMenu} onEdit={p.onEdit}>
       {!clock ? <Ready {...p} /> : clock.stoppedAt == null ? <Running {...p} clock={clock} /> : <Result {...p} clock={clock} stoppedAt={clock.stoppedAt} />}
     </ExerciseCard>
   );
@@ -31,8 +31,8 @@ export function TimedExercise(p: Props) {
 
 const weightLabel = (x: WorkoutExercise, unit: WeightUnit) => (x.exercise.kind === 'weight' ? `Weight, ${unit}` : `Added weight, ${unit}`);
 
-function Ready({ x, past, unit, onStart }: Props) {
-  const [weight, setWeight] = useState(() => { const kg = likelyWeight(x, past); return kg ? formatWeight(kg, unit) : ''; });
+function Ready({ x, past, unit, suggest, onStart }: Props) {
+  const [weight, setWeight] = useState(() => { const kg = startWeight(x, past, suggest); return kg ? formatWeight(kg, unit) : ''; });
   const [warmup, setWarmup] = useState(false);
   const n = parseNumber(weight);
   const weightKg = n ? toKg(n, unit) : null;
@@ -60,13 +60,14 @@ function Running({ x, unit, clock, onDiscard }: Props & { clock: SetClock }) {
   );
 }
 
-function Result({ x, past, unit, clock, stoppedAt, onLog, onProblem, onDiscard }: Props & { clock: SetClock; stoppedAt: number }) {
+function Result({ x, past, unit, suggest, clock, stoppedAt, onLog, onProblem, onDiscard }: Props & { clock: SetClock; stoppedAt: number }) {
   const t = useTheme();
   const { kind } = x.exercise;
   const seconds = Math.max(1, Math.round((stoppedAt - clock.startedAt) / 1000));
   const entry = useSetDraft({ weightKg: clock.weightKg, reps: null, seconds, meters: null }, kind, unit);
   const [typing, setTyping] = useState(false);
   const near = repsNear(x, past);
+  const aim = suggestedReps(x, past, suggest);
   const first = Math.max(1, near.reps - 5);
   const save = (v: SetValues) => {
     if (kind === 'weight' && v.weightKg == null) onProblem('Enter the weight first');
@@ -85,7 +86,7 @@ function Result({ x, past, unit, clock, stoppedAt, onLog, onProblem, onDiscard }
     <>
       <View style={{ paddingHorizontal: 4 }}>
         <T v="title">How many did you get?</T>
-        <T v="small" tone="soft">{`That took ${formatDuration(seconds)}.${near.known ? ` Last time you got ${near.reps}.` : ''}`}</T>
+        <T v="small" tone="soft">{`That took ${formatDuration(seconds)}.${near.known ? ` Last time you got ${near.reps}.` : ''}${aim ? ` You were going for ${aim}.` : ''}`}</T>
       </View>
       {typing ? (
         <>

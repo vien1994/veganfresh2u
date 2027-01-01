@@ -1,6 +1,6 @@
 import type { Food, Meal } from '../domain/food';
 import type { Day } from '../domain/dates';
-import type { Exercise } from '../db/workouts';
+import type { Exercise, Plan } from '../db/workouts';
 
 /** The food being logged. Search results are not in the database yet, so a route id cannot carry them. */
 type Draft = { food: Food; day: Day; meal: Meal };
@@ -8,10 +8,21 @@ let draft: Draft | null = null;
 export const setDraft = (d: Draft) => { draft = d; };
 export const getDraft = () => draft;
 
-/** Who asked for an exercise. Cleared once used, so a stale screen never receives a pick. */
-let onPick: ((e: Exercise[]) => void) | null = null;
-export const askForExercises = (cb: (e: Exercise[]) => void) => { onPick = cb; };
-export const answerExercises = (e: Exercise[]) => { onPick?.(e); onPick = null; };
+/** A picker's answer: some exercises, or a whole saved or past workout. */
+export type Picked = { exercises: Exercise[] } | { plan: Plan };
+/** Who asked, by ticket. One picker can lead to another, so each answer has to reach its own screen. */
+const waiting = new Map<string, (p: Picked) => void>();
+let tickets = 0;
+export function askForExercises(cb: (p: Picked) => void): string {
+  const ticket = String(++tickets);
+  waiting.set(ticket, cb);
+  return ticket;
+}
+export function answerExercises(ticket: string | undefined, p: Picked) {
+  if (!ticket) return;
+  waiting.get(ticket)?.(p);
+  waiting.delete(ticket);
+}
 
 let onCreated: ((e: Exercise) => void) | null = null;
 export const askForNewExercise = (cb: (e: Exercise) => void) => { onCreated = cb; };

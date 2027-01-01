@@ -1,5 +1,6 @@
 import { EXERCISES } from './exercises';
 import type { Db } from './types';
+import { closeOpenWorkouts } from './workouts';
 
 /** Append only. Each entry upgrades the database by one version. */
 const MIGRATIONS = [
@@ -74,4 +75,5 @@ export async function migrate(db: Db): Promise<void> {
       await db.runAsync('INSERT OR IGNORE INTO exercises(name, muscle, equipment, kind) VALUES(?,?,?,?)', [name, muscle, equipment, kind]);
     }
   });
+  await closeOpenWorkouts(db);
 }
