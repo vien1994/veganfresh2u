@@ -9,6 +9,8 @@ export type Settings = {
   /** Only what the user set: calories and macros always, other nutrients if typed. Screens use `goals` from useData. */
   targets: NutritionTargets;
   body: Body | null;
+  /** Home shows every vitamin and mineral, not just the main ones. */
+  allMicros: boolean;
   /** Calories and macros came from the body info and were not changed by hand since. */
   fromBody: boolean;
   workoutsPerWeek: number;
@@ -27,7 +29,7 @@ const usesPounds = () => {
 
 export const defaultSettings = (): Settings => ({
   unit: usesPounds() ? 'lb' : 'kg',
-  targets: { kcal: 2000, protein: 120, carbs: 215, fat: 73 }, body: null, fromBody: false,
+  targets: { kcal: 2000, protein: 120, carbs: 215, fat: 73 }, body: null, fromBody: false, allMicros: false,
   workoutsPerWeek: 3, goalWeightKg: null, usdaKey: '', theme: 'system', suggest: false, goalsSet: false,
 });
 
