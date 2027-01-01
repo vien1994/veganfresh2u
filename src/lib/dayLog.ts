@@ -76,8 +76,13 @@ export function useDayLog(day: Day) {
       if (x.sets.length) await removeFromDay(db, day, x.exercise.id);
       dataChanged();
     },
-    /** Drops the exercises that never got a set. */
-    async dropEmpty() { await savePending(db, { day, slots: [], routine: null }); dataChanged(); },
+    /** Drops the exercises that never got a set. Returns a way to put them back. */
+    async dropEmpty(): Promise<() => Promise<void>> {
+      const before = await loadPending(db, day);
+      await savePending(db, { day, slots: [], routine: null });
+      dataChanged();
+      return async () => { await savePending(db, before); dataChanged(); };
+    },
     async clear() { await savePending(db, { day, slots: [], routine: null }); await clearDay(db, day); dataChanged(); },
     async setTargets(x: WorkoutExercise, t: Targets) {
       const pending = await loadPending(db, day);
