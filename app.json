@@ -2,7 +2,7 @@
   "expo": {
     "name": "Tare",
     "slug": "tare",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "scheme": "tare",
     "icon": "./assets/icon.png",
@@ -13,11 +13,11 @@
     ],
     "android": {
       "package": "app.tare.tracker",
-      "versionCode": 1,
+      "versionCode": 2,
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",
         "monochromeImage": "./assets/android-icon-monochrome.png",
-        "backgroundColor": "#FFFFFF"
+        "backgroundColor": "#E9EFF4"
       },
       "permissions": [
         "android.permission.CAMERA",
@@ -52,7 +52,7 @@
         "expo-notifications",
         {
           "icon": "./assets/android-icon-monochrome.png",
-          "color": "#000000"
+          "color": "#1B4DE4"
         }
       ],
       [
@@ -60,10 +60,10 @@
         {
           "image": "./assets/splash-icon.png",
           "imageWidth": 160,
-          "backgroundColor": "#FFFFFF",
+          "backgroundColor": "#E9EFF4",
           "dark": {
             "image": "./assets/splash-icon-dark.png",
-            "backgroundColor": "#000000"
+            "backgroundColor": "#0E1721"
           }
         }
       ]

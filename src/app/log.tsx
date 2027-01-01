@@ -12,7 +12,7 @@ import { parseNumber } from '../domain/units';
 import { useData } from '../lib/data';
 import { getDraft, setDraft } from '../lib/handoff';
 import { dataChanged } from '../lib/live';
-import { useTheme } from '../theme';
+import { font, useTheme } from '../theme';
 
 /** Adds a food (from the handoff) or edits a logged entry (from `?entry=`). */
 export default function LogFood() {
@@ -92,27 +92,27 @@ function Editor({ food, entry, day, meal: initialMeal }: { food: Food | null; en
     <Screen back title={entry ? 'Edit food' : 'Add food'}
       right={entry ? <IconButton icon="trash-can-outline" label="Remove from log" onPress={() => void remove()} /> : undefined}
       footer={<Button label={entry ? 'Save' : `Add to ${MEAL_LABEL[meal].toLowerCase()}${relativeDay(day) === 'Today' ? '' : `, ${relativeDay(day)}`}`} disabled={!valid} onPress={() => void save()} />}>
-      <T v="title">{name}</T>
-      {brand ? <T tone="soft">{brand}</T> : null}
-      {!entry && food?.detail ? <T v="small" tone="soft">{food.detail}</T> : null}
+      <T v="title" style={{ fontSize: 25, lineHeight: 30, paddingHorizontal: 4 }}>{name}</T>
+      {brand ? <T tone="soft" style={{ paddingHorizontal: 4 }}>{brand}</T> : null}
+      {!entry && food?.detail ? <T v="small" tone="soft" style={{ paddingHorizontal: 4 }}>{food.detail}</T> : null}
 
       {food?.source === 'off' && caloriesLookWrong(food.nutrients) ? (
-        <View style={{ flexDirection: 'row', gap: 10, backgroundColor: t.fill, borderRadius: 8, padding: 14, marginTop: 14 }}>
+        <View style={{ flexDirection: 'row', gap: 10, backgroundColor: t.card, borderRadius: 22, padding: 16, marginTop: 14 }}>
           <Icon name="alert-outline" color={t.bad} />
           <T v="small" style={{ flex: 1 }}>The calories listed do not match the protein, carbs and fat. Check them against the package before you add this.</T>
         </View>
       ) : null}
 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 20 }}>
-        <IconButton icon="minus" label="Less" onPress={() => nudge(-1)} style={{ backgroundColor: t.fill }} />
+        <IconButton icon="minus" label="Less" onPress={() => nudge(-1)} round />
         <Field style={{ flex: 1 }} value={text} onChangeText={setText} keyboardType="decimal-pad" selectTextOnFocus accessibilityLabel="Quantity"
-          inputStyle={{ textAlign: 'center', fontSize: 24, fontFamily: 'Archivo_800ExtraBold' }} />
-        <IconButton icon="plus" label="More" onPress={() => nudge(1)} style={{ backgroundColor: t.fill }} />
+          inputStyle={{ textAlign: 'center', fontSize: 24, fontFamily: font.heavy }} />
+        <IconButton icon="plus" label="More" onPress={() => nudge(1)} round />
       </View>
       <View style={{ marginTop: 8 }}>
         <Choices wrap label="Portion" value={portion.label} onChange={choosePortion} options={portions.map((p) => ({ key: p.label, label: p.label }))} />
       </View>
-      <View style={{ marginTop: 4, marginBottom: 16 }}>
+      <View style={{ marginTop: 2, marginBottom: 2 }}>
         <Choices label="Meal" value={meal} onChange={setMeal} options={MEALS.map((m) => ({ key: m, label: MEAL_LABEL[m] }))} />
       </View>
       <NutritionLabel nutrients={nutrients} targets={settings.targets} hideUnknown />

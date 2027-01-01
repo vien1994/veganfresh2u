@@ -53,14 +53,14 @@ export default function Settings() {
 
   return (
     <Screen back title="Settings">
-      <Section style={{ marginTop: 4 }}>
+      <Section title="Dark mode" style={{ marginTop: 4 }}>
+        <Choices label="Dark mode" value={settings.theme} onChange={(theme) => void update({ theme })} options={[{ key: 'system', label: 'Match phone' }, { key: 'light', label: 'Off' }, { key: 'dark', label: 'On' }]} />
+      </Section>
+      <Section>
         <Row icon="target" title="Goals" detail="Calories, nutrients, workouts and body weight" onPress={() => router.push('/goals')} />
       </Section>
       <Section title="Units">
         <Choices label="Units" value={settings.unit} onChange={(unit) => void update({ unit })} options={[{ key: 'lb', label: 'Pounds, miles' }, { key: 'kg', label: 'Kilograms, km' }]} />
-      </Section>
-      <Section title="Appearance">
-        <Choices label="Appearance" value={settings.theme} onChange={(theme) => void update({ theme })} options={[{ key: 'system', label: 'Match phone' }, { key: 'light', label: 'Light' }, { key: 'dark', label: 'Dark' }]} />
       </Section>
       {Platform.OS === 'android' && !isRunningInExpoGo() ? (
         <Section title="Rest timer">

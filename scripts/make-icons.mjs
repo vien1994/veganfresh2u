@@ -3,8 +3,8 @@
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-const plate = (scale, mono, ink = '#000', paper = '#FFF') => {
-  const c = mono ? ['#000', '#000', '#000'] : ['#D6322B', '#1F63D8', '#C98A00'];
+const plate = (scale, mono, ink = '#12263A', paper = '#FFF') => {
+  const c = mono ? ['#000', '#000', '#000'] : ['#D1495B', '#1B4DE4', '#E9A23B'];
   // Three arcs: protein, carbs, fat.
   const arc = (from, to, color) => {
     const p = (a) => [512 + 300 * Math.cos(a), 512 + 300 * Math.sin(a)].join(',');
@@ -18,11 +18,11 @@ const plate = (scale, mono, ink = '#000', paper = '#FFF') => {
     <ellipse cx="512" cy="512" rx="62" ry="92" fill="none" stroke="${ink}" stroke-width="46"/></g>`;
 };
 const files = {
-  'icon.png': [1024, '#FFF', plate(0.92)],
+  'icon.png': [1024, '#E9EFF4', plate(0.86)],
   'android-icon-foreground.png': [1024, null, plate(0.62)],
   'android-icon-monochrome.png': [1024, null, plate(0.6, true)],
   'splash-icon.png': [1024, null, plate(1)],
-  'splash-icon-dark.png': [1024, null, plate(1, false, '#FFF', '#000')],
+  'splash-icon-dark.png': [1024, null, plate(1, false, '#F1F5F9', '#0E1721')],
   'favicon.png': [48, null, plate(1)],
 };
 const browser = await chromium.launch();

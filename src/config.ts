@@ -3,7 +3,7 @@
  * Replace the contact with your own email before you share builds with other people.
  */
 export const APP_NAME = 'Tare';
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.1.0';
 export const CONTACT = 'personal build';
 export const USER_AGENT = `${APP_NAME}/${APP_VERSION} (${CONTACT})`;
 

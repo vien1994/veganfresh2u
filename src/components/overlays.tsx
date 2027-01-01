@@ -1,20 +1,25 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Modal, Pressable, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { GUTTER, useTheme } from '../theme';
+import { OnCard, useTheme } from '../theme';
 import { Button, T, type IconName } from './ui';
 
 /** Bottom sheet, within thumb reach. The back gesture and a tap outside both close it. */
 export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1, justifyContent: 'flex-end' }}>
         <Pressable accessibilityLabel="Close" onPress={onClose} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: t.scrim }} />
-        <View accessibilityViewIsModal style={{ backgroundColor: t.bg, borderTopLeftRadius: 16, borderTopRightRadius: 16, borderWidth: t.dark ? 1 : 0, borderColor: t.line, paddingHorizontal: GUTTER, paddingTop: 20, paddingBottom: 20 + insets.bottom, gap: 12 }}>
-          <T v="heading" accessibilityRole="header">{title}</T>
-          {children}
+        <View accessibilityViewIsModal style={{ backgroundColor: t.card, borderTopLeftRadius: 28, borderTopRightRadius: 28, maxHeight: height * 0.88, flexShrink: 1, overflow: 'hidden' }}>
+          <OnCard.Provider value>
+            <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 22, paddingBottom: 20 + insets.bottom, gap: 12 }}>
+              <T v="heading" accessibilityRole="header">{title}</T>
+              {children}
+            </ScrollView>
+          </OnCard.Provider>
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -54,12 +59,12 @@ export function OverlayProvider({ children }: { children: ReactNode }) {
     <Context.Provider value={value}>
       {children}
       {toast ? (
-        <View pointerEvents="box-none" style={{ position: 'absolute', left: 12, right: 12, bottom: insets.bottom + 84 }}>
-          <View accessibilityLiveRegion="polite" style={{ backgroundColor: t.ink, borderRadius: 8, flexDirection: 'row', alignItems: 'center', paddingLeft: 16, minHeight: 52 }}>
+        <View pointerEvents="box-none" style={{ position: 'absolute', left: 12, right: 12, bottom: insets.bottom + 100 }}>
+          <View accessibilityLiveRegion="polite" style={{ backgroundColor: t.ink, borderRadius: 26, flexDirection: 'row', alignItems: 'center', paddingLeft: 20, minHeight: 52 }}>
             <T v="small" tone="onInk" style={{ flex: 1, paddingVertical: 12, paddingRight: 12 }}>{toast.text}</T>
             {toast.undo ? (
               <Pressable accessibilityRole="button" onPress={() => { toast.undo?.(); setToast(null); }} style={{ minHeight: 52, minWidth: 64, alignItems: 'center', justifyContent: 'center' }}>
-                <T v="smallStrong" tone="onInk" style={{ textDecorationLine: 'underline' }}>Undo</T>
+                <T v="smallStrong" tone="onInk" style={{ paddingRight: 8 }}>Undo</T>
               </Pressable>
             ) : null}
           </View>

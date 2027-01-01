@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useOverlays } from '../components/overlays';
-import { Button, Choices, Field, Rule, Screen, Section, T, TextButton } from '../components/ui';
+import { Button, Choices, Field, Screen, Section, T, TextButton } from '../components/ui';
 import type { NutritionTargets } from '../domain/goals';
 import { NUTRIENTS, type NutrientKey } from '../domain/nutrients';
 import { formatCount, formatWeight, parseNumber, toKg } from '../domain/units';
@@ -47,7 +47,7 @@ function Form({ settings, update, done, calculate }: Pick<ReturnType<typeof useD
 
   return (
     <Screen back title="Goals" footer={<Button label="Save goals" onPress={() => void save()} />}>
-      <Section title="Food, per day" style={{ marginTop: 4 }}>
+      <Section title="Food, per day">
         <Button kind="secondary" icon="calculator-variant-outline" label="Calculate for me" onPress={calculate} />
         <Field style={{ marginTop: 16 }} label="Calories" value={text.kcal ?? ''} onChangeText={set('kcal')} keyboardType="number-pad" suffix="cal" error={checked ? required('kcal') : null} />
         <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
@@ -67,7 +67,6 @@ function Form({ settings, update, done, calculate }: Pick<ReturnType<typeof useD
                   <Field style={{ width: 140 }} accessibilityLabel={NUTRIENTS[k].label} placeholder={String(NUTRIENTS[k].dv)} value={text[k] ?? ''} onChangeText={set(k)} keyboardType="decimal-pad" suffix={NUTRIENTS[k].unit}
                     error={checked && optionalBad(text[k]) ? 'Not a number' : null} inputStyle={{ textAlign: 'right' }} />
                 </View>
-                <Rule />
               </View>
             ))}
           </View>

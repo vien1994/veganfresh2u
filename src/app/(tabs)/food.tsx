@@ -1,9 +1,9 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useOverlays } from '../../components/overlays';
-import { DaySummary } from '../../components/nutrition';
-import { Button, IconButton, Loading, Row, Rule, Screen, T, TextButton } from '../../components/ui';
+import { DayStrip } from '../../components/nutrition';
+import { Card, Icon, IconButton, Loading, Screen, T, TextButton } from '../../components/ui';
 import { copyEntries, deleteEntry, entriesBetween, lastMeal } from '../../db/foods';
 import { addDays, longDate, relativeDay } from '../../domain/dates';
 import { describeAmount, MEAL_LABEL, mealForHour, MEALS, type Meal } from '../../domain/food';
@@ -12,8 +12,10 @@ import { formatCount } from '../../domain/units';
 import { useData } from '../../lib/data';
 import { dataChanged, useLive } from '../../lib/live';
 import { useToday } from '../../lib/useToday';
+import { useTheme } from '../../theme';
 
 export default function FoodDiary() {
+  const t = useTheme();
   const router = useRouter();
   const { db, settings } = useData();
   const { toast } = useOverlays();
@@ -43,43 +45,48 @@ export default function FoodDiary() {
   return (
     <Screen tab
       headerBelow={(
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8, minHeight: 60 }}>
-          <IconButton icon="chevron-left" size={30} label="Previous day" onPress={() => setDay(addDays(day, -1))} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, minHeight: 64 }}>
+          <IconButton round icon="chevron-left" size={28} label="Previous day" onPress={() => setDay(addDays(day, -1))} />
           <View style={{ alignItems: 'center' }}>
             <T v="heading" accessibilityRole="header">{relativeDay(day, today)}</T>
             {day !== today ? <T v="small" tone="soft">{longDate(day)}</T> : null}
           </View>
-          <IconButton icon="chevron-right" size={30} label="Next day" onPress={() => setDay(addDays(day, 1))} />
+          <IconButton round icon="chevron-right" size={28} label="Next day" onPress={() => setDay(addDays(day, 1))} />
         </View>
       )}
       footer={(
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Button style={{ flex: 1 }} label="Scan" icon="barcode-scan" onPress={() => router.push({ pathname: '/scan', params: { day, meal } })} />
-          <Button style={{ flex: 1 }} kind="secondary" label="Add food" icon="magnify" onPress={() => router.push({ pathname: '/add', params: { day, meal } })} />
+          <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/add', params: { day, meal } })}
+            style={({ pressed }) => ({ flex: 1, minHeight: 56, borderRadius: 28, backgroundColor: t.card, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 20, opacity: pressed ? 0.6 : 1 })}>
+            <Icon name="magnify" color={t.soft} /><T tone="soft">Search foods</T>
+          </Pressable>
+          <IconButton icon="barcode-scan" label="Scan a barcode" color={t.onAccent} onPress={() => router.push({ pathname: '/scan', params: { day, meal } })} style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: t.accent }} />
         </View>
       )}>
-      <DaySummary totals={totals} targets={settings.targets} />
-      <TextButton label="Vitamins, minerals and the full label" onPress={() => router.push({ pathname: '/nutrients', params: { day } })} style={{ marginTop: 8 }} />
+      <DayStrip totals={totals} targets={settings.targets} onPress={() => router.push({ pathname: '/nutrients', params: { day } })} />
+      <TextButton label="See vitamins and minerals" onPress={() => router.push({ pathname: '/nutrients', params: { day } })} style={{ paddingHorizontal: 6, marginBottom: -8 }} />
       {!entries ? <Loading /> : MEALS.map((m) => {
         const items = entries.filter((e) => e.meal === m);
         const kcal = items.reduce((s, e) => s + (e.nutrients.kcal ?? 0), 0);
         const last = previous?.[m] ?? [];
         return (
-          <View key={m} style={{ marginTop: 20 }}>
-            <Rule heavy />
-            <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 52 }}>
+          <Card key={m} style={{ paddingVertical: 8 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 52, gap: 10 }}>
               <T v="heading" accessibilityRole="header" style={{ flex: 1 }}>{MEAL_LABEL[m]}</T>
               {items.length ? <T v="strong" tabular>{formatCount(kcal)} cal</T> : null}
-              <IconButton icon="plus" label={`Add to ${MEAL_LABEL[m].toLowerCase()}`} onPress={() => router.push({ pathname: '/add', params: { day, meal: m } })} style={{ marginRight: -10 }} />
+              <IconButton round="accent" icon="plus" label={`Add to ${MEAL_LABEL[m].toLowerCase()}`} onPress={() => router.push({ pathname: '/add', params: { day, meal: m } })} style={{ marginRight: -6 }} />
             </View>
             {items.map((e) => (
-              <Row key={e.id} title={e.name} detail={[describeAmount(e.quantity, e.portion), e.brand].filter(Boolean).join(', ')} value={formatCount(e.nutrients.kcal ?? 0)}
-                onPress={() => router.push({ pathname: '/log', params: { entry: e.id } })} />
+              <Pressable key={e.id} accessibilityRole="button" accessibilityLabel={`${e.name}, ${describeAmount(e.quantity, e.portion)}, ${formatCount(e.nutrients.kcal ?? 0)} calories. Edit`} onPress={() => router.push({ pathname: '/log', params: { entry: e.id } })}
+                style={({ pressed }) => ({ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4, opacity: pressed ? 0.6 : 1 })}>
+                <T style={{ flex: 1 }} numberOfLines={2}><T v="strong">{e.name}</T>  <T v="small" tone="soft">{[describeAmount(e.quantity, e.portion), e.brand].filter(Boolean).join(', ')}</T></T>
+                <T tabular>{formatCount(e.nutrients.kcal ?? 0)}</T>
+              </Pressable>
             ))}
             {!items.length && last.length ? (
-              <TextButton label={`Copy from ${relativeDay(last[0]!.day, day) === 'Yesterday' ? 'the day before' : longDate(last[0]!.day)}: ${last.map((e) => e.name.split(',')[0]).slice(0, 3).join(', ')}${last.length > 3 ? ` and ${last.length - 3} more` : ''}`} onPress={() => void copy(m)} />
+              <TextButton style={{ marginTop: -8 }} label={`Copy ${relativeDay(last[0]!.day, day) === 'Yesterday' ? 'from the day before' : `from ${longDate(last[0]!.day)}`}: ${last.map((e) => e.name.split(',')[0]).slice(0, 3).join(', ')}${last.length > 3 ? ` and ${last.length - 3} more` : ''}`} onPress={() => void copy(m)} />
             ) : null}
-          </View>
+          </Card>
         );
       })}
     </Screen>

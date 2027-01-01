@@ -1,18 +1,19 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
-import { DaySummary } from '../../components/nutrition';
-import { Button, IconButton, Row, Screen, Section, T, TextButton, Icon } from '../../components/ui';
+import { Pressable, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
+import { DayCard } from '../../components/nutrition';
+import { Button, Card, Icon, IconButton, Screen, T, TextButton } from '../../components/ui';
 import { WeighIn } from '../../components/WeighIn';
 import { entriesBetween } from '../../db/foods';
 import { bodyWeights, latestBodyWeight } from '../../db/settings';
-import { activeWorkoutId, listRoutines, nextRoutine, workoutsBetween } from '../../db/workouts';
-import { addDays, dayRange, daysBetween, longDate, relativeDayInline, weekdayLetter, weekStart } from '../../domain/dates';
+import { activeWorkoutId, getWorkout, planFrom, workoutsBetween } from '../../db/workouts';
+import { addDays, daysBetween, longDate, relativeDay, relativeDayInline, weekStart } from '../../domain/dates';
 import { mealForHour } from '../../domain/food';
 import { targetFor } from '../../domain/goals';
 import { NUTRIENT_KEYS, NUTRIENTS, sumNutrients } from '../../domain/nutrients';
-import { formatWeight, fromKg } from '../../domain/units';
 import { trend } from '../../domain/training';
+import { formatWeight, fromKg } from '../../domain/units';
 import { useData } from '../../lib/data';
 import { useLive } from '../../lib/live';
 import { useTraining } from '../../lib/training';
@@ -28,16 +29,19 @@ export default function Today() {
   const [weighing, setWeighing] = useState(false);
 
   const food = useLive(() => entriesBetween(db, addDays(day, -6), day), [db, day]);
-  const training = useLive(async () => ({
-    active: await activeWorkoutId(db), next: nextRoutine(await listRoutines(db)),
-    week: await workoutsBetween(db, weekStart(day), addDays(weekStart(day), 6)),
-  }), [db, day]);
+  const training = useLive(async () => {
+    const [latest] = await workoutsBetween(db, addDays(day, -60), day);
+    return {
+      active: await activeWorkoutId(db), week: (await workoutsBetween(db, weekStart(day), day)).length,
+      last: latest ? await getWorkout(db, latest.id) : null,
+    };
+  }, [db, day]);
   const weights = useLive(async () => ({ latest: await latestBodyWeight(db), recent: await bodyWeights(db, addDays(day, -20)) }), [db, day]);
 
   const todays = sumNutrients((food ?? []).filter((e) => e.day === day).map((e) => e.nutrients));
   const low = lowNutrients();
-  const trained = new Set(training?.week.map((w) => w.day));
   const meal = mealForHour(new Date().getHours());
+  const goal = settings.workoutsPerWeek;
 
   /** Lowest vitamins and minerals this week. Skips those most foods did not list: a low total there means nothing. */
   function lowNutrients() {
@@ -46,7 +50,7 @@ export default function Today() {
     const { totals, reported, count } = sumNutrients(food.map((e) => e.nutrients));
     return NUTRIENT_KEYS.filter((k) => NUTRIENTS[k].kind === 'reach' && (NUTRIENTS[k].group !== 'macro' || k === 'fiber') && (reported[k] ?? 0) / count >= 0.7)
       .map((k) => ({ key: k, pct: Math.round((((totals[k] ?? 0) / days) / (targetFor(k, settings.targets) ?? 1)) * 100) }))
-      .filter((n) => n.pct < 80).sort((a, b) => a.pct - b.pct).slice(0, 3);
+      .filter((n) => n.pct < 80).sort((a, b) => a.pct - b.pct).slice(0, 2);
   }
 
   const recent = weights?.recent ?? [];
@@ -54,65 +58,74 @@ export default function Today() {
   const change = line.length >= 4 ? fromKg(line[line.length - 1]! - line[0]!, settings.unit) : null;
 
   return (
-    <Screen tab title={longDate(day)} right={<IconButton icon="cog-outline" label="Settings" onPress={() => router.push('/settings')} />}>
-      <DaySummary totals={todays.totals} targets={settings.targets} />
-      {!settings.goalsSet ? (
-        <TextButton label="These are starter goals. Set your own" onPress={() => router.push('/goals')} />
-      ) : null}
-      <View style={{ flexDirection: 'row', gap: 10, marginTop: settings.goalsSet ? 20 : 8 }}>
-        <Button style={{ flex: 1 }} label="Scan" icon="barcode-scan" onPress={() => router.push({ pathname: '/scan', params: { day, meal } })} />
-        <Button style={{ flex: 1 }} kind="secondary" label="Add food" icon="magnify" onPress={() => router.push({ pathname: '/add', params: { day, meal } })} />
+    <Screen tab title="Today" subtitle={longDate(day)} right={<IconButton round icon="tune-variant" label="Settings" onPress={() => router.push('/settings')} />}>
+      <DayCard totals={todays.totals} targets={settings.targets} />
+      {!settings.goalsSet ? <TextButton label="These are starter goals. Set your own" onPress={() => router.push('/goals')} style={{ paddingHorizontal: 8 }} /> : null}
+      <View style={{ flexDirection: 'row', gap: 10, marginTop: settings.goalsSet ? 12 : 0 }}>
+        <Button style={{ flex: 1 }} label="Scan food" icon="barcode-scan" onPress={() => router.push({ pathname: '/scan', params: { day, meal } })} />
+        <Button style={{ flex: 1 }} kind="secondary" label="Search" icon="magnify" onPress={() => router.push({ pathname: '/add', params: { day, meal } })} />
       </View>
 
-      <Section title={training ? `${training.week.length} of ${settings.workoutsPerWeek} workouts this week` : 'Workouts'}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingBottom: 8 }}>
-          {dayRange(weekStart(day), addDays(weekStart(day), 6)).map((d) => {
-            const done = trained.has(d);
-            return (
-              <View key={d} accessible accessibilityLabel={`${longDate(d)}: ${done ? 'trained' : 'no workout'}`} style={{ alignItems: 'center', gap: 4 }}>
-                <T v={d === day ? 'smallStrong' : 'small'} tone={d === day ? 'ink' : 'soft'}>{weekdayLetter(d)}</T>
-                <View style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: done ? t.good : t.fill, borderWidth: d === day ? 2 : 0, borderColor: t.ink }}>
-                  {done ? <Icon name="check" size={20} color={t.bg} /> : null}
-                </View>
-              </View>
-            );
-          })}
+      <Card style={{ gap: 14 }}>
+        <View accessible style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between' }}>
+          <T v="heading">Workouts</T>
+          <T v="small" tone="soft">{training ? `${training.week} of ${goal} this week` : ''}</T>
         </View>
-        {!training ? null : training.active != null ? (
-          <Button label="Resume workout" icon="play" onPress={() => router.push('/workout')} />
-        ) : training.next ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 4 }}>
-            <View style={{ flex: 1 }}>
-              <T v="strong">Next: {training.next.name}</T>
-              <T v="small" tone="soft">{training.next.slots.length} exercises{training.next.lastDay ? `, last done ${relativeDayInline(training.next.lastDay, day)}` : ''}</T>
-            </View>
-            <Button label="Start" onPress={() => void start(training.next)} />
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {Array.from({ length: Math.max(goal, training?.week ?? 0) }, (_, i) => <View key={i} style={{ flex: 1, height: 10, borderRadius: 5, backgroundColor: i < (training?.week ?? 0) ? t.accent : t.line }} />)}
+        </View>
+        {!training ? null : training.active != null ? <Button label="Resume workout" icon="play" onPress={() => router.push('/workout')} /> : (
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Tile accent title="Pick exercises" detail="Build as you go" onPress={() => router.navigate('/train')} />
+            {training.last ? <Tile title={`Repeat ${relativeDay(training.last.day, day)}`} detail={training.last.name} onPress={() => void start(planFrom(training.last!))} />
+              : <Tile title="Browse programs" detail="If you want a plan" onPress={() => router.push('/programs')} />}
           </View>
-        ) : <Button kind="secondary" label="Choose a program" onPress={() => router.navigate('/train')} />}
-      </Section>
+        )}
+      </Card>
 
-      <Section title="Body weight">
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <View style={{ flex: 1 }}>
-            {weights?.latest ? (
-              <>
-                <T v="heading">{formatWeight(weights.latest.kg, settings.unit, 1)} {settings.unit}</T>
-                <T v="small" tone="soft">
-                  {change != null ? (Math.abs(change) < 0.1 ? 'Holding steady over 3 weeks' : `${change < 0 ? 'Down' : 'Up'} ${Math.abs(change).toFixed(1)} ${settings.unit} over 3 weeks`) : `Weighed ${relativeDayInline(weights.latest.day, day)}`}
-                </T>
-              </>
-            ) : <T tone="soft">Weigh in a few times a week to see your trend.</T>}
-          </View>
-          <Button kind="secondary" label="Weigh in" onPress={() => setWeighing(true)} />
+      <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14 }}>
+        <View style={{ flex: 1 }}>
+          <T v="heading">{weights?.latest ? `${formatWeight(weights.latest.kg, settings.unit, 1)} ${settings.unit}` : 'Body weight'}</T>
+          <T v="small" tone="soft">
+            {!weights?.latest ? 'Weigh in to see your trend' : change == null ? `Weighed ${relativeDayInline(weights.latest.day, day)}` : Math.abs(change) < 0.1 ? 'Steady for 3 weeks' : `${change < 0 ? 'Down' : 'Up'} ${Math.abs(change).toFixed(1)} in 3 weeks`}
+          </T>
         </View>
-      </Section>
+        {line.length >= 4 ? <Sparkline values={line} color={t.accentInk} /> : null}
+        <IconButton round icon="plus" label="Weigh in" onPress={() => setWeighing(true)} />
+      </Card>
 
       {low.length ? (
-        <Section title="Running low this week" action={<TextButton label="See all" onPress={() => router.push({ pathname: '/nutrients', params: { day, span: 'week' } })} />}>
-          {low.map((n) => <Row key={n.key} title={NUTRIENTS[n.key].label} value={`${n.pct}% of goal`} />)}
-        </Section>
+        <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/nutrients', params: { day, span: 'week' } })} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 }}>
+            <View style={{ flex: 1 }}>
+              <T v="strong">Low this week</T>
+              <T v="small" tone="soft">{low.map((n, i) => `${i ? midSentence(NUTRIENTS[n.key].label) : NUTRIENTS[n.key].label} ${n.pct}%`).join(', ')} of goal</T>
+            </View>
+            <Icon name="chevron-right" color={t.soft} />
+          </Card>
+        </Pressable>
       ) : null}
       <WeighIn open={weighing} onClose={() => setWeighing(false)} day={day} current={weights?.latest?.kg ?? null} />
     </Screen>
   );
+}
+
+/** "Vitamin B12" becomes "vitamin B12". */
+const midSentence = (s: string) => s[0]!.toLowerCase() + s.slice(1);
+
+function Tile({ title, detail, accent, onPress }: { title: string; detail: string; accent?: boolean; onPress: () => void }) {
+  const t = useTheme();
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ flex: 1, borderRadius: 20, paddingVertical: 14, paddingHorizontal: 16, backgroundColor: accent ? t.accentWell : t.well, opacity: pressed ? 0.6 : 1 })}>
+      <T v="strong" tone={accent ? 'accentInk' : 'ink'} numberOfLines={2}>{title}</T>
+      <T v="small" tone="soft" numberOfLines={1}>{detail}</T>
+    </Pressable>
+  );
+}
+
+function Sparkline({ values, color }: { values: number[]; color: string }) {
+  const w = 92, h = 36, pad = 3;
+  const lo = Math.min(...values), span = Math.max(...values) - lo || 1;
+  const d = values.map((v, i) => `${i ? 'L' : 'M'}${pad + (i / (values.length - 1)) * (w - 2 * pad)},${pad + (1 - (v - lo) / span) * (h - 2 * pad)}`).join(' ');
+  return <Svg width={w} height={h} accessibilityElementsHidden importantForAccessibility="no"><Path d={d} stroke={color} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>;
 }

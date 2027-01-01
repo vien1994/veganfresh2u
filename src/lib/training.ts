@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import type { Program } from '../db/exercises';
-import { addProgram, startWorkout, type Routine } from '../db/workouts';
+import { addProgram, startWorkout, type LastTime, type Plan } from '../db/workouts';
+import { relativeDay } from '../domain/dates';
 import type { SetValues, ExerciseKind } from '../domain/training';
 import { formatDuration, formatWeight, type WeightUnit } from '../domain/units';
 import { useData } from './data';
@@ -10,8 +11,8 @@ export function useTraining() {
   const router = useRouter();
   const { db } = useData();
   return {
-    async start(routine: Routine | null) {
-      await startWorkout(db, routine);
+    async start(plan: Plan | null) {
+      await startWorkout(db, plan);
       dataChanged();
       router.push('/workout');
     },
@@ -39,3 +40,14 @@ export const slotSummary = (s: { sets: number; repMin: number; repMax: number; k
   : `${s.sets} × ${s.repMin === s.repMax ? s.repMin : `${s.repMin}–${s.repMax}`}${s.kind === 'time' ? ' s' : ''}`;
 
 export const describeExercise = (e: { muscle: string; equipment: string }) => (e.muscle === e.equipment ? e.muscle : `${e.muscle}, ${e.equipment.toLowerCase()}`);
+
+/** The headline of a session: its heaviest set, longest hold, or distance. */
+export function describeBest(sets: SetValues[], kind: ExerciseKind, unit: WeightUnit): string {
+  const score = (s: SetValues) => (kind === 'cardio' ? s.meters ?? s.seconds ?? 0 : kind === 'time' ? s.seconds ?? 0 : (s.weightKg ?? 0) * 1000 + (s.reps ?? 0));
+  const best = sets.reduce<SetValues | null>((a, b) => (!a || score(b) > score(a) ? b : a), null);
+  if (!best) return '';
+  return kind === 'weight' ? `${formatWeight(best.weightKg ?? 0, unit)} ${unit} × ${best.reps ?? 0}` : describeSet(best, kind, unit);
+}
+
+export const describeLast = (last: LastTime | undefined, kind: ExerciseKind, unit: WeightUnit) =>
+  (last ? `${describeBest(last.sets, kind, unit)}, ${relativeDay(last.day)}` : 'Not tried yet');

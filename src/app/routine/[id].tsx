@@ -2,12 +2,12 @@ import { usePreventRemove, useLocalSearchParams, useNavigation, useRouter } from
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useOverlays } from '../../components/overlays';
-import { Stepper } from '../../components/Stepper';
-import { Button, Field, IconButton, Loading, Rule, Screen, T } from '../../components/ui';
-import { defaultSlot, deleteRoutine, listRoutines, saveRoutine, type Slot } from '../../db/workouts';
+import { TargetSteppers } from '../../components/TargetSteppers';
+import { Button, Card, Field, IconButton, Loading, Screen, T } from '../../components/ui';
+import { deleteRoutine, listRoutines, saveRoutine, slotsFor, type Slot } from '../../db/workouts';
 import { formatDuration } from '../../domain/units';
 import { useData } from '../../lib/data';
-import { askForExercise } from '../../lib/handoff';
+import { askForExercises } from '../../lib/handoff';
 import { dataChanged } from '../../lib/live';
 import { slotSummary } from '../../lib/training';
 
@@ -33,10 +33,10 @@ export default function EditRoutine() {
   }, [db, id, router]);
 
   usePreventRemove(dirty, ({ data }) => {
-    ask({ title: 'Leave without saving?', message: 'Your changes to this routine will be lost.', actions: [{ label: 'Discard changes', danger: true, run: () => { setDirty(false); navigation.dispatch(data.action); } }] });
+    ask({ title: 'Leave without saving?', message: 'Your changes to this workout will be lost.', actions: [{ label: 'Discard changes', danger: true, run: () => { setDirty(false); navigation.dispatch(data.action); } }] });
   });
 
-  if (!slots) return <Screen back title="Routine"><Loading /></Screen>;
+  if (!slots) return <Screen back title="Workout"><Loading /></Screen>;
   const edit = (next: Slot[]) => { setSlots(next); setDirty(true); };
   const patch = (i: number, p: Partial<Slot>) => edit(slots.map((s, j) => (j === i ? { ...s, ...p } : s)));
   const move = (i: number, by: number) => {
@@ -47,9 +47,8 @@ export default function EditRoutine() {
     setOpen(i + by);
   };
   const add = () => {
-    askForExercise((e) => {
-      setSlots((s) => [...(s ?? []), { exerciseId: e.id, name: e.name, kind: e.kind, ...defaultSlot(e.kind) }]);
-      setDirty(true);
+    askForExercises((list) => {
+      void slotsFor(db, list).then((more) => { setSlots((s) => [...(s ?? []), ...more]); setDirty(true); });
     });
     router.push('/pick-exercise');
   };
@@ -59,23 +58,21 @@ export default function EditRoutine() {
     if (!name.trim() || !slots.length) return;
     await saveRoutine(db, { id, name: name.trim(), slots });
     dataChanged();
-    toast('Routine saved');
+    toast('Workout saved');
     leave();
   };
   const remove = () => ask({
-    title: `Delete ${name}?`, message: 'Workouts you already did with it stay in your history.',
-    actions: [{ label: 'Delete routine', danger: true, run: () => { void deleteRoutine(db, id!).then(() => { dataChanged(); leave(); }); } }],
+    title: `Delete ${name}?`, message: 'Times you already did it stay in your history.',
+    actions: [{ label: 'Delete workout', danger: true, run: () => { void deleteRoutine(db, id!).then(() => { dataChanged(); leave(); }); } }],
   });
 
   return (
-    <Screen back title={id == null ? 'New routine' : 'Edit routine'} right={id != null ? <IconButton icon="trash-can-outline" label="Delete routine" onPress={remove} /> : undefined}
-      footer={<Button label="Save routine" onPress={() => void save()} />}>
+    <Screen back title={id == null ? 'New workout' : 'Edit workout'} right={id != null ? <IconButton icon="trash-can-outline" label="Delete workout" onPress={remove} /> : undefined}
+      footer={<Button label="Save workout" onPress={() => void save()} />}>
       <Field label="Name" value={name} onChangeText={(v) => { setName(v); setDirty(true); }} placeholder="Upper body" error={checked && !name.trim() ? 'Give it a name.' : null} />
-      <View style={{ marginTop: 24 }}>
-        <Rule heavy />
+      <Card style={{ paddingVertical: 10 }}>
         {slots.map((s, i) => {
           const expanded = open === i;
-          const [unit, step, top] = s.kind === 'time' ? ['Seconds', 5, 600] as const : s.kind === 'cardio' ? ['Minutes', 5, 300] as const : ['Reps', 1, 50] as const;
           return (
             <View key={`${s.exerciseId}-${i}`}>
               <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 60 }}>
@@ -87,10 +84,7 @@ export default function EditRoutine() {
               </View>
               {expanded ? (
                 <View style={{ paddingBottom: 12 }}>
-                  <Stepper label="Sets" value={s.sets} min={1} max={12} onChange={(sets) => patch(i, { sets })} />
-                  <Stepper label={`${unit}, from`} value={s.repMin} min={1} max={top} step={step} onChange={(repMin) => patch(i, { repMin, repMax: Math.max(repMin, s.repMax) })} />
-                  <Stepper label={`${unit}, up to`} value={s.repMax} min={1} max={top} step={step} onChange={(repMax) => patch(i, { repMax, repMin: Math.min(repMax, s.repMin) })} />
-                  <Stepper label="Rest" value={s.restSeconds} min={0} max={600} step={15} format={formatDuration} onChange={(restSeconds) => patch(i, { restSeconds })} />
+                  <TargetSteppers kind={s.kind} value={s} onChange={(v) => patch(i, v)} />
                   <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
                     <Button kind="secondary" icon="arrow-up" label="Up" disabled={i === 0} onPress={() => move(i, -1)} style={{ flex: 1 }} />
                     <Button kind="secondary" icon="arrow-down" label="Down" disabled={i === slots.length - 1} onPress={() => move(i, 1)} style={{ flex: 1 }} />
@@ -98,13 +92,12 @@ export default function EditRoutine() {
                   </View>
                 </View>
               ) : null}
-              <Rule />
             </View>
           );
         })}
         {checked && !slots.length ? <T v="small" tone="bad" style={{ paddingTop: 12 }}>Add at least one exercise.</T> : null}
-        <Button kind="secondary" icon="plus" label="Add exercise" onPress={add} style={{ marginTop: 16 }} />
-      </View>
+        <Button kind="secondary" icon="plus" label="Add exercise" onPress={add} style={{ marginTop: 10, marginBottom: 8 }} />
+      </Card>
     </Screen>
   );
 }

@@ -1,80 +1,81 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
-import { Button, IconButton, Loading, Row, Screen, Section, T, TextButton } from '../../components/ui';
-import { PROGRAMS } from '../../db/exercises';
-import { activeWorkoutId, listRoutines, nextRoutine, workoutsBetween } from '../../db/workouts';
-import { relativeDay, relativeDayInline } from '../../domain/dates';
-import { formatCount, formatDuration, fromKg } from '../../domain/units';
+import { Pressable, ScrollView, View } from 'react-native';
+import { ExerciseList } from '../../components/ExerciseList';
+import { Sheet } from '../../components/overlays';
+import { SaveWorkout } from '../../components/SaveWorkout';
+import { Button, Card, Screen, T, TextButton } from '../../components/ui';
+import { activeWorkoutId, addToWorkout, getWorkout, listRoutines, planFrom, slotsFor, workoutsBetween, type Exercise, type Plan } from '../../db/workouts';
+import { addDays, relativeDay } from '../../domain/dates';
 import { useData } from '../../lib/data';
-import { useLive } from '../../lib/live';
+import { dataChanged, useLive } from '../../lib/live';
 import { slotSummary, useTraining } from '../../lib/training';
+import { useToday } from '../../lib/useToday';
+import { GUTTER } from '../../theme';
+
+type Ready = { key: string; name: string; detail: string; plan: Plan; savedId: number | null };
 
 export default function Train() {
   const router = useRouter();
-  const { db, settings: { unit } } = useData();
-  const { start, install } = useTraining();
-  const [programs, setPrograms] = useState(false);
-  const [limit, setLimit] = useState(10);
-  const data = useLive(async () => ({
-    active: await activeWorkoutId(db), routines: await listRoutines(db), history: await workoutsBetween(db, '0000', '9999'),
-  }), [db]);
-  if (!data) return <Screen tab title="Train"><Loading /></Screen>;
-  const { active, routines, history } = data;
-  const next = nextRoutine(routines);
-  const showPrograms = programs || !routines.length;
+  const day = useToday();
+  const { db } = useData();
+  const { start } = useTraining();
+  const [picks, setPicks] = useState<Exercise[]>([]);
+  const [open, setOpen] = useState<Ready | null>(null);
+  const [saving, setSaving] = useState<Ready | null>(null);
+
+  const data = useLive(async () => {
+    const saved = await listRoutines(db);
+    const recent = (await workoutsBetween(db, addDays(day, -28), day)).filter((w) => !saved.some((s) => s.name === w.name));
+    const unique = recent.filter((w, i) => recent.findIndex((x) => x.name === w.name) === i).slice(0, 3);
+    const past = await Promise.all(unique.map((w) => getWorkout(db, w.id)));
+    const ready: Ready[] = [
+      ...past.filter((w) => w != null).map((w) => ({ key: `w${w.id}`, name: w.name, detail: relativeDay(w.day, day), plan: planFrom(w), savedId: null })),
+      ...saved.map((r) => ({ key: `r${r.id}`, name: r.name, detail: r.lastDay ? relativeDay(r.lastDay, day) : 'Saved', plan: r, savedId: r.id })),
+    ];
+    return { active: await activeWorkoutId(db), ready };
+  }, [db, day]);
+  const active = data?.active ?? null;
+
+  const toggle = (e: Exercise) => setPicks((p) => (p.some((x) => x.id === e.id) ? p.filter((x) => x.id !== e.id) : [...p, e]));
+  const go = async () => {
+    if (active != null) {
+      if (picks.length) await addToWorkout(db, active, picks);
+      dataChanged();
+      router.push('/workout');
+    } else await start(picks.length ? { id: null, name: null, slots: await slotsFor(db, picks) } : null);
+    setPicks([]);
+  };
+  const count = `${picks.length} ${picks.length === 1 ? 'exercise' : 'exercises'}`;
+  const cta = active != null ? (picks.length ? `Add ${count} to your workout` : 'Resume workout') : picks.length ? `Start with ${count}` : 'Start empty, add as you go';
 
   return (
-    <Screen tab title="Train" right={<IconButton icon="plus" label="New routine" onPress={() => router.push('/routine/new')} />}>
-      {active != null ? <Button label="Resume workout" icon="play" onPress={() => router.push('/workout')} /> : next ? (
-        <View style={{ gap: 12 }}>
-          <View>
-            <T v="heading">Next: {next.name}</T>
-            <T tone="soft">{next.slots.map((s) => s.name).slice(0, 4).join(', ')}{next.slots.length > 4 ? ` and ${next.slots.length - 4} more` : ''}</T>
-          </View>
-          <Button label={`Start ${next.name}`} onPress={() => void start(next)} />
+    <Screen tab title="Train" scroll={false} right={<TextButton label="Programs" onPress={() => router.push('/programs')} style={{ paddingHorizontal: 8 }} />}
+      footer={<Button label={cta} disabled={!data} onPress={() => void go()} />}>
+      <ExerciseList title={data?.ready.length ? 'Or pick anything' : 'Pick anything'} picked={picks.map((e) => e.id)} onToggle={toggle}
+        header={data?.ready.length ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -GUTTER, marginBottom: 12, flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: GUTTER, gap: 10 }}>
+            {data.ready.map((r) => (
+              <Pressable key={r.key} accessibilityRole="button" accessibilityLabel={`${r.name}, ${r.detail}`} onPress={() => setOpen(r)} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+                <Card style={{ marginTop: 0, borderRadius: 20, paddingVertical: 12, paddingHorizontal: 16, minWidth: 112, maxWidth: 190 }}>
+                  <T v="strong" numberOfLines={1}>{r.name}</T>
+                  <T v="small" tone="soft">{r.detail}</T>
+                </Card>
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : null} />
+      <Sheet open={open != null} onClose={() => setOpen(null)} title={open?.name ?? ''}>
+        <View style={{ gap: 6 }}>
+          {open?.plan.slots.map((s, i) => (
+            <View key={i} style={{ flexDirection: 'row', gap: 12 }}><T style={{ flex: 1 }}>{s.name}</T><T tone="soft">{slotSummary(s)}</T></View>
+          ))}
         </View>
-      ) : null}
-      {active == null ? <TextButton label="Start an empty workout" onPress={() => void start(null)} /> : null}
-
-      {routines.length ? (
-        <Section title="Routines" action={<TextButton label={programs ? 'Hide programs' : 'Browse programs'} onPress={() => setPrograms(!programs)} />} style={{ marginTop: 16 }}>
-          {routines.map((r) => (
-            <Row key={r.id} title={r.name} detail={`${r.slots.length} ${r.slots.length === 1 ? 'exercise' : 'exercises'}${r.lastDay ? `, last done ${relativeDayInline(r.lastDay)}` : ', not done yet'}`}
-              label={`Edit ${r.name}`} onPress={() => router.push({ pathname: '/routine/[id]', params: { id: r.id } })}
-              right={active == null ? <IconButton icon="play-circle-outline" size={28} label={`Start ${r.name}`} onPress={() => void start(r)} style={{ marginRight: -8 }} /> : undefined} />
-          ))}
-        </Section>
-      ) : null}
-
-      {showPrograms ? (
-        <Section title="Programs" style={{ marginTop: 16 }}>
-          <T tone="soft" style={{ marginBottom: 8 }}>Each one adds its routines, which you can then change.</T>
-          {PROGRAMS.map((p) => {
-            const added = p.routines.every((r) => routines.some((x) => x.name === r.name));
-            return (
-              <View key={p.name} style={{ paddingVertical: 12, gap: 8 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                  <View style={{ flex: 1 }}><T v="strong">{p.name}</T><T v="small" tone="soft">{p.summary}</T></View>
-                  <Button kind="secondary" label={added ? 'Added' : 'Add'} disabled={added} onPress={() => { void install(p); setPrograms(false); }} />
-                </View>
-                <T v="small" tone="soft">{p.routines.map((r) => `${r.name}: ${r.slots.slice(0, 3).map(([n]) => n).join(', ')}`).join('\n')}</T>
-              </View>
-            );
-          })}
-          <Button kind="secondary" icon="plus" label="Build my own routine" onPress={() => router.push('/routine/new')} />
-        </Section>
-      ) : null}
-
-      {history.length ? (
-        <Section title="History">
-          {history.slice(0, limit).map((w) => (
-            <Row key={w.id} title={w.name} detail={`${relativeDay(w.day)}, ${formatDuration((w.endedAt - w.startedAt) / 1000)}, ${w.sets} ${w.sets === 1 ? 'set' : 'sets'}${w.volumeKg ? `, ${formatCount(fromKg(w.volumeKg, unit))} ${unit} lifted` : ''}`}
-              onPress={() => router.push({ pathname: '/workout/[id]', params: { id: w.id } })} />
-          ))}
-          {history.length > limit ? <TextButton label="Show more" onPress={() => setLimit(limit + 20)} /> : null}
-        </Section>
-      ) : null}
+        {active == null ? <Button label="Start" onPress={() => { const p = open!.plan; setOpen(null); void start(p); }} /> : <T tone="soft">Finish your current workout before starting another.</T>}
+        {open?.savedId != null ? <Button kind="secondary" label="Edit" onPress={() => { const id = open.savedId!; setOpen(null); router.push({ pathname: '/routine/[id]', params: { id } }); }} />
+          : <Button kind="secondary" label="Save for later" onPress={() => { setSaving(open); setOpen(null); }} />}
+      </Sheet>
+      <SaveWorkout plan={saving?.plan ?? null} suggestion={saving?.name ?? ''} onClose={() => setSaving(null)} />
     </Screen>
   );
 }

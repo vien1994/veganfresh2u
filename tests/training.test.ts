@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimate1Rm, incrementKg, planNext, platesPerSide, trend } from '../src/domain/training';
+import { estimate1Rm, incrementKg, nameForMuscles, planNext, platesPerSide, trend } from '../src/domain/training';
 import { formatWeight, toKg } from '../src/domain/units';
 import { addDays, dayRange, daysBetween, weekStart } from '../src/domain/dates';
 
@@ -78,4 +78,12 @@ it('counts calendar days across clock changes', () => {
   expect(dayRange('2026-12-30', '2027-01-02')).toHaveLength(4);
   expect(weekStart('2027-01-03')).toBe('2026-12-28');
   expect(weekStart('2026-12-28')).toBe('2026-12-28');
+});
+
+it('names a workout by what it trained most', () => {
+  expect(nameForMuscles(['Quads', 'Calves', 'Hamstrings'])).toBe('Legs');
+  expect(nameForMuscles(['Biceps', 'Chest', 'Chest', 'Triceps', 'Chest'])).toBe('Chest and arms');
+  expect(nameForMuscles(['Chest', 'Chest', 'Chest', 'Back', 'Back', 'Core'])).toBe('Chest, back and core');
+  expect(nameForMuscles(['Chest', 'Back', 'Quads', 'Core'])).toBe('Full body');
+  expect(nameForMuscles([])).toBe('Workout');
 });
