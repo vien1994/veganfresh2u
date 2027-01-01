@@ -44,9 +44,6 @@ export function best1Rm(sets: Pick<SetValues, 'weightKg' | 'reps'>[]): number | 
   return best;
 }
 
-export const volumeKg = (sets: Pick<SetValues, 'weightKg' | 'reps'>[]) =>
-  sets.reduce((sum, s) => sum + (s.weightKg ?? 0) * (s.reps ?? 0), 0);
-
 const LOWER: Muscle[] = ['Quads', 'Hamstrings', 'Glutes'];
 
 /** Smallest sensible jump: bigger for lower-body barbell lifts, one pair of small plates elsewhere. */
