@@ -22,7 +22,7 @@ import { useTheme } from '../../theme';
 export default function Home() {
   const t = useTheme();
   const router = useRouter();
-  const { db, settings } = useData();
+  const { db, settings, goals } = useData();
   const { unit } = settings;
   const day = useToday();
   // On a narrow phone the names matter more than the small chart beside them.
@@ -55,7 +55,7 @@ export default function Home() {
     if (!food || days < 3) return [];
     const { totals, reported, count } = sumNutrients(food.map((e) => e.nutrients));
     return NUTRIENT_KEYS.filter((k) => NUTRIENTS[k].kind === 'reach' && (NUTRIENTS[k].group !== 'macro' || k === 'fiber') && (reported[k] ?? 0) / count >= 0.7)
-      .map((k) => ({ key: k, pct: Math.round((((totals[k] ?? 0) / days) / (targetFor(k, settings.targets) ?? 1)) * 100) }))
+      .map((k) => ({ key: k, pct: Math.round((((totals[k] ?? 0) / days) / (targetFor(k, goals) ?? 1)) * 100) }))
       .filter((n) => n.pct < 80).sort((a, b) => a.pct - b.pct).slice(0, 2);
   }
 
@@ -66,9 +66,9 @@ export default function Home() {
   return (
     <Screen tab title="Home" subtitle={longDate(day)} right={<IconButton round icon="tune-variant" label="Settings" onPress={() => router.push('/settings')} />}>
       <Stat label="Calories and macros today. Open food" onPress={() => router.navigate({ pathname: '/food', params: { day, at: Date.now() } })}>
-        <DayCard totals={todays.totals} targets={settings.targets} />
+        <DayCard totals={todays.totals} targets={goals} />
       </Stat>
-      {!settings.goalsSet ? <TextButton label="These are starter goals. Set your own" onPress={() => router.push('/goals')} style={{ paddingHorizontal: 8, marginBottom: -8 }} /> : null}
+      {!settings.goalsSet ? <TextButton label="These are starter goals. Work out yours" onPress={() => router.push('/body')} style={{ paddingHorizontal: 8, marginBottom: -8 }} /> : null}
 
       <Stat label={`${week.length} of ${goal} workouts this week, ${weekSets} sets, ${bests} exercises with a new best. Open training progress`} onPress={() => router.navigate({ pathname: '/progress', params: { tab: 'training', at: Date.now() } })}>
         <Card style={{ gap: 14 }}>

@@ -1,4 +1,4 @@
-import type { NutritionTargets } from '../domain/goals';
+import type { Body, NutritionTargets } from '../domain/goals';
 import type { WeightUnit } from '../domain/units';
 import { addDays, toDay, type Day } from '../domain/dates';
 import type { Db } from './types';
@@ -6,7 +6,11 @@ import type { Slot } from './workouts';
 
 export type Settings = {
   unit: WeightUnit;
+  /** Only what the user set: calories and macros always, other nutrients if typed. Screens use `goals` from useData. */
   targets: NutritionTargets;
+  body: Body | null;
+  /** Calories and macros came from the body info and were not changed by hand since. */
+  fromBody: boolean;
   workoutsPerWeek: number;
   goalWeightKg: number | null;
   usdaKey: string;
@@ -23,7 +27,7 @@ const usesPounds = () => {
 
 export const defaultSettings = (): Settings => ({
   unit: usesPounds() ? 'lb' : 'kg',
-  targets: { kcal: 2000, protein: 120, carbs: 215, fat: 73 },
+  targets: { kcal: 2000, protein: 120, carbs: 215, fat: 73 }, body: null, fromBody: false,
   workoutsPerWeek: 3, goalWeightKg: null, usdaKey: '', theme: 'system', suggest: false, goalsSet: false,
 });
 

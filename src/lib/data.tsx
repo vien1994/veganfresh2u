@@ -3,6 +3,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { migrate } from '../db/schema';
 import { loadSettings, saveSettings, type Settings } from '../db/settings';
 import type { Db } from '../db/types';
+import { today } from '../domain/dates';
+import { resolveGoals, type NutritionTargets } from '../domain/goals';
 import { dataChanged } from './live';
 
 // Rename this when the bundled file changes, so updates install the new copy.
@@ -16,7 +18,7 @@ async function open(): Promise<{ db: Db; usda: Db }> {
   return { db, usda };
 }
 
-type Data = { db: Db; usda: Db; settings: Settings; update: (patch: Partial<Settings>) => Promise<void>; reload: () => Promise<void> };
+type Data = { db: Db; usda: Db; settings: Settings; /** Daily goals in force for every nutrient. */ goals: NutritionTargets; update: (patch: Partial<Settings>) => Promise<void>; reload: () => Promise<void> };
 const DataContext = createContext<Data | null>(null);
 
 export function useData(): Data {
@@ -47,7 +49,7 @@ export function DataProvider({ children, fallback }: { children: ReactNode; fall
     await reload();
   }, [dbs, reload]);
 
-  const value = useMemo(() => (dbs && settings ? { ...dbs, settings, update, reload } : null), [dbs, settings, update, reload]);
+  const value = useMemo(() => (dbs && settings ? { ...dbs, settings, goals: resolveGoals(settings.targets, settings.body, today()), update, reload } : null), [dbs, settings, update, reload]);
   if (!value) return fallback(error);
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }
