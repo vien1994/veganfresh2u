@@ -85,7 +85,7 @@ export default function ExerciseDetail() {
       {records.length ? <Section title="Records">{records.map(([k, v]) => <Row key={k} title={k} value={v} />)}</Section> : null}
       {sessions.length ? (
         <Section title="History">
-          {sessions.slice(0, limit).map((s) => <Row key={s.workoutId} title={longDate(s.day)} detail={s.sets.map((x) => describeSet(x, e.kind, unit)).join(',  ')} onPress={() => router.push({ pathname: '/workout/[id]', params: { id: s.workoutId } })} />)}
+          {sessions.slice(0, limit).map((s) => <Row key={s.workoutId} title={longDate(s.day)} detail={s.sets.map((x) => describeSet(x, e.kind, unit)).join(',  ')} onPress={() => router.dismissTo({ pathname: '/workouts', params: { day: s.day, at: Date.now() } })} />)}
           {sessions.length > limit ? <Button kind="secondary" label="Show more" onPress={() => setLimit(limit + 20)} style={{ marginTop: 12 }} /> : null}
         </Section>
       ) : null}

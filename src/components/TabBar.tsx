@@ -6,9 +6,10 @@ import { useTheme } from '../theme';
 import { Icon, T, type IconName } from './ui';
 
 const TABS: Record<string, { label: string; icon: IconName; active: IconName }> = {
-  index: { label: 'Today', icon: 'home-variant-outline', active: 'home-variant' },
+  index: { label: 'Home', icon: 'home-variant-outline', active: 'home-variant' },
   food: { label: 'Food', icon: 'silverware-fork-knife', active: 'silverware-fork-knife' },
-  train: { label: 'Train', icon: 'dumbbell', active: 'dumbbell' },
+  workouts: { label: 'Workouts', icon: 'dumbbell', active: 'dumbbell' },
+  timer: { label: 'Timer', icon: 'timer-outline', active: 'timer' },
   progress: { label: 'Progress', icon: 'chart-line', active: 'chart-line' },
 };
 

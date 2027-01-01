@@ -1,4 +1,5 @@
 import { migrate, SCHEMA_VERSION } from './schema';
+import { STATE_KEYS } from './settings';
 import type { Db, SqlValue } from './types';
 
 // Parents before children, so foreign keys hold while restoring.
@@ -13,7 +14,8 @@ export async function exportBackup(db: Db): Promise<string> {
   const tables: Backup['tables'] = {};
   for (const t of TABLES) tables[t] = await db.getAllAsync<Row>(`SELECT * FROM ${t}`, []);
   // The USDA key is a credential, and a running timer means nothing later. Neither belongs in the file.
-  tables.settings = tables.settings!.filter((r) => r.key !== 'usdaKey' && r.key !== 'clock');
+  const skip: SqlValue[] = ['usdaKey', ...STATE_KEYS];
+  tables.settings = tables.settings!.filter((r) => !skip.includes(r.key!));
   return JSON.stringify({ app: 'tare', version: SCHEMA_VERSION, exportedAt: new Date().toISOString(), tables } satisfies Backup);
 }
 

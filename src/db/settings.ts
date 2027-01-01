@@ -1,10 +1,8 @@
 import type { NutritionTargets } from '../domain/goals';
 import type { WeightUnit } from '../domain/units';
-import type { Day } from '../domain/dates';
+import { addDays, toDay, type Day } from '../domain/dates';
 import type { Db } from './types';
-
-/** timer: start a set, then enter what you got. log: type it in, no timers. targets: suggested weight and reps. */
-export type LogStyle = 'timer' | 'log' | 'targets';
+import type { Slot } from './workouts';
 
 export type Settings = {
   unit: WeightUnit;
@@ -13,8 +11,8 @@ export type Settings = {
   goalWeightKg: number | null;
   usdaKey: string;
   theme: 'system' | 'light' | 'dark';
-  /** How sets get logged. Null until the user has picked, so the app asks instead of assuming. */
-  logStyle: LogStyle | null;
+  /** Offer weights, reps and sets worked out from past sessions. Off, the app only shows what happened last time. */
+  suggest: boolean;
   /** False until the user saves goals, so starter values are never passed off as theirs. */
   goalsSet: boolean;
 };
@@ -26,11 +24,11 @@ const usesPounds = () => {
 export const defaultSettings = (): Settings => ({
   unit: usesPounds() ? 'lb' : 'kg',
   targets: { kcal: 2000, protein: 120, carbs: 215, fat: 73 },
-  workoutsPerWeek: 3, goalWeightKg: null, usdaKey: '', theme: 'system', logStyle: null, goalsSet: false,
+  workoutsPerWeek: 3, goalWeightKg: null, usdaKey: '', theme: 'system', suggest: false, goalsSet: false,
 });
 
 export async function loadSettings(db: Db): Promise<Settings> {
-  const rows = await db.getAllAsync<{ key: string; value: string }>('SELECT key, value FROM settings WHERE key != ?', [CLOCK]);
+  const rows = await db.getAllAsync<{ key: string; value: string }>(`SELECT key, value FROM settings WHERE key NOT IN (${STATE_KEYS.map(() => '?').join(',')})`, [...STATE_KEYS]);
   return { ...defaultSettings(), ...Object.fromEntries(rows.map((r) => [r.key, JSON.parse(r.value)])) } as Settings;
 }
 
@@ -42,23 +40,37 @@ export async function saveSettings(db: Db, patch: Partial<Settings>) {
   });
 }
 
-const CLOCK = 'clock';
+/** Keys in the settings table that hold what is going on right now, not preferences. Never loaded as settings or backed up. */
+export const STATE_KEYS = ['timer', 'pending', 'clock'] as const;
 
 /** A set being timed. `stoppedAt` is set once it is over and waiting for its reps. */
-export type SetClock = { exercise: number; startedAt: number; stoppedAt: number | null; warmup: boolean; weightKg: number | null };
+export type SetClock = { exerciseId: number; startedAt: number; stoppedAt: number | null; warmup: boolean; weightKg: number | null };
 export type Rest = { endsAt: number; next: string };
-/** What is running in the open workout. Saved, so leaving the screen or a killed app does not lose a 40 minute run. */
-export type Clock = { workoutId: number; set: SetClock | null; rest: Rest | null };
+/**
+ * Saved, so leaving the screen or a killed app does not lose a 40 minute run.
+ * `last` is what was trained most recently: its day, so training past midnight stays one day, and its exercise, to come back to.
+ */
+export type Timer = { set: SetClock | null; rest: Rest | null; last: { day: Day; at: number; exerciseId: number } | null };
+/** Exercises lined up for a day with nothing logged yet. They join the log with their first set. */
+export type Pending = { day: Day; slots: Slot[]; routine: { id: number; name: string } | null };
 
-export async function loadClock(db: Db, workoutId: number): Promise<Clock> {
-  const row = await db.getFirstAsync<{ value: string }>('SELECT value FROM settings WHERE key = ?', [CLOCK]);
-  const saved = row ? (JSON.parse(row.value) as Clock) : null;
-  return saved?.workoutId === workoutId ? saved : { workoutId, set: null, rest: null };
+async function readState<T>(db: Db, key: (typeof STATE_KEYS)[number]): Promise<T | null> {
+  const row = await db.getFirstAsync<{ value: string }>('SELECT value FROM settings WHERE key = ?', [key]);
+  return row ? (JSON.parse(row.value) as T) : null;
 }
-
-export async function saveClock(db: Db, clock: Clock) {
-  if (clock.set || clock.rest) await db.runAsync('INSERT INTO settings(key, value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [CLOCK, JSON.stringify(clock)]);
-  else await db.runAsync('DELETE FROM settings WHERE key = ?', [CLOCK]);
+async function writeState(db: Db, key: (typeof STATE_KEYS)[number], value: unknown) {
+  if (value == null) await db.runAsync('DELETE FROM settings WHERE key = ?', [key]);
+  else await db.runAsync('INSERT INTO settings(key, value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [key, JSON.stringify(value)]);
+}
+export const loadTimer = async (db: Db): Promise<Timer> => (await readState<Timer>(db, 'timer')) ?? { set: null, rest: null, last: null };
+export const saveTimer = (db: Db, t: Timer) => writeState(db, 'timer', t.set || t.rest || t.last ? t : null);
+const noneYet = (day: Day): Pending => ({ day, slots: [], routine: null });
+export const loadPending = async (db: Db, day: Day): Promise<Pending> => (await readState<Pending[]>(db, 'pending'))?.find((p) => p.day === day) ?? noneYet(day);
+/** Each day keeps its own list. Lists left over from days that are neither this one nor current are dropped, or old blanks would pile up. */
+export async function savePending(db: Db, p: Pending, today = toDay(new Date())) {
+  const others = ((await readState<Pending[]>(db, 'pending')) ?? []).filter((o) => o.day !== p.day && o.day >= addDays(today, -1));
+  const all = [...others, ...(p.slots.length ? [p] : [])];
+  await writeState(db, 'pending', all.length ? all : null);
 }
 
 export type BodyWeight = { day: Day; kg: number };

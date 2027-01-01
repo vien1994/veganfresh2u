@@ -1,12 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { estimate1Rm, incrementKg, nameForMuscles, planNext, platesPerSide, trend } from '../src/domain/training';
 import { formatWeight, toKg } from '../src/domain/units';
 import { addDays, dayRange, daysBetween, weekStart } from '../src/domain/dates';
 import { describeSets } from '../src/lib/training';
-
-// Native modules that only exist on a phone.
-vi.mock('expo-router', () => ({ useRouter: () => null }));
-vi.mock('../src/lib/data', () => ({ useData: () => null }));
 
 const lb = (n: number) => toKg(n, 'lb');
 const session = (weight: number, ...reps: number[]) => reps.map((r) => ({ weightKg: weight ? lb(weight) : null, reps: r }));

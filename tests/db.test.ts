@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { exportBackup, importBackup } from '../src/db/backup';
 import { PROGRAMS } from '../src/db/exercises';
 import * as foods from '../src/db/foods';
-import { loadSettings, saveSettings, setBodyWeight, bodyWeights, loadClock, saveClock } from '../src/db/settings';
+import { loadSettings, saveSettings, setBodyWeight, bodyWeights, loadPending, loadTimer, savePending, saveTimer } from '../src/db/settings';
+import { migrate } from '../src/db/schema';
 import * as w from '../src/db/workouts';
 import type { Db } from '../src/db/types';
 import { freshDb, usdaDb } from './nodeDb';
@@ -74,210 +75,166 @@ describe('food log', () => {
   });
 });
 
-describe('workouts', () => {
-  const T0 = new Date(2026, 11, 1, 18).getTime();
-  const DAY = 86_400_000;
-  async function train(routine: w.Routine, at: number, weightKg: number, reps: number) {
-    const id = await w.startWorkout(db, routine, at);
-    const workout = (await w.getWorkout(db, id))!;
-    for (const s of workout.exercises[0]!.sets) await w.updateSet(db, { ...s, weightKg, reps, done: true });
-    await w.finishWorkout(db, id, at + 3_600_000);
-    return id;
-  }
+const at = (day: string, hour = 18) => { const [y, m, d] = day.split('-').map(Number) as [number, number, number]; return new Date(y, m - 1, d, hour).getTime(); };
+const find = async (...names: string[]) => { const all = await w.listExercises(db); return names.map((n) => all.find((e) => e.name === n)!); };
+const v = (weightKg: number | null, reps: number) => ({ weightKg, reps, seconds: null, meters: null });
+async function log(day: string, name: string, sets: [number, number][], more: Partial<Parameters<typeof w.logSet>[1]> = {}) {
+  const [slot] = await w.slotsFor(db, await find(name));
+  for (const [kg, reps] of sets) await w.logSet(db, { day, slot: slot!, values: v(kg, reps), warmup: false, now: at(day), ...more });
+}
+const counted = (day: string) => w.workoutsBetween(db, day, day);
+
+describe('the training log', () => {
+  const D = '2026-12-01';
+  const names = async (day: string) => (await w.dayLog(db, day)).exercises.map((x) => x.exercise.name);
+
+  it('saves a set at once, with nothing to start or finish', async () => {
+    await log(D, 'Bench press', [[60, 9]]);
+    expect(await counted(D)).toMatchObject([{ name: 'Chest', sets: 1 }]);
+    await log(D, 'Lat pulldown', [[50, 10]]);
+    await log(D, 'Bench press', [[60, 8]]);
+    expect(await counted(D)).toMatchObject([{ name: 'Chest and back', sets: 3 }]);
+    const day = await w.dayLog(db, D);
+    expect(day.exercises.map((x) => x.sets.map((s) => s.reps))).toEqual([[9, 8], [10]]);
+    expect((await w.dayLog(db, '2026-12-02')).exercises).toEqual([]);
+  });
+  it('keeps every set when they come in faster than they save', async () => {
+    const [slot] = await w.slotsFor(db, await find('Bench press'));
+    await Promise.all([12, 10, 8, 7].map((reps) => w.logSet(db, { day: D, slot: slot!, values: v(60, reps), warmup: false })));
+    expect((await w.dayLog(db, D)).exercises[0]!.sets.map((s) => s.reps)).toEqual([12, 10, 8, 7]);
+  });
+  it('knows how long timed training took, and never makes a length up', async () => {
+    const t = at(D);
+    await log(D, 'Bench press', [[60, 9]], { timed: { startedAt: t, endedAt: t + 40_000 } });
+    await log(D, 'Bench press', [[60, 8]], { timed: { startedAt: t + 300_000, endedAt: t + 340_000 } });
+    await log(D, 'Dip', [[0, 8]]);
+    expect((await counted(D)).map((x) => x.endedAt - x.startedAt)).toEqual([340_000]);
+    // Coming back in the evening is not one nine hour workout.
+    await log(D, 'Bench press', [[60, 8]], { timed: { startedAt: t + 9 * 3_600_000, endedAt: t + 9 * 3_600_000 + 1000 } });
+    expect((await counted(D)).map((x) => x.endedAt - x.startedAt)).toEqual([340_000]);
+    await log('2026-11-20', 'Dip', [[0, 8]], { now: t });
+    expect(await counted('2026-11-20')).toMatchObject([{ startedAt: at('2026-11-20'), endedAt: at('2026-11-20') }]);
+  });
+  it('tidies up after deleting sets and exercises', async () => {
+    await log(D, 'Bench press', [[60, 9], [60, 8]]);
+    await log(D, 'Plank', [[0, 1]]);
+    const plank = (await w.dayLog(db, D)).exercises[1]!;
+    await w.removeSet(db, D, plank.sets[0]!.id);
+    expect(await names(D)).toEqual(['Bench press']);
+    expect((await counted(D))[0]!.name).toBe('Chest');
+    await w.removeFromDay(db, D, (await find('Bench press'))[0]!.id);
+    expect(await counted(D)).toEqual([]);
+    expect(await db.getAllAsync('SELECT id FROM sets', [])).toEqual([]);
+  });
+  it('keeps the name of a saved workout, and of one whose saved copy is gone', async () => {
+    await w.addProgram(db, PROGRAMS[0]!);
+    const [r] = await w.listRoutines(db);
+    await w.logSet(db, { day: D, slot: r!.slots[0]!, values: v(100, 5), warmup: false, routine: r!, now: at(D) });
+    await w.deleteRoutine(db, r!.id);
+    await log(D, 'Bench press', [[60, 8]]);
+    expect((await counted(D))[0]!.name).toBe(r!.name);
+  });
+  it('shows an exercise done twice in a day once, and can change or clear it all', async () => {
+    await log(D, 'Bench press', [[60, 9]]);
+    await db.runAsync('INSERT INTO workouts(name, day, started_at, ended_at) VALUES(?,?,?,?)', ['Evening', D, at(D, 21), at(D, 22)]);
+    const evening = (await db.getFirstAsync<{ id: number }>("SELECT id FROM workouts WHERE name = 'Evening'", []))!.id;
+    const [bench] = await find('Bench press');
+    await db.runAsync('INSERT INTO workout_exercises(workout_id, exercise_id, position, target_sets, rep_min, rep_max, rest_seconds) VALUES(?,?,0,3,8,12,60)', [evening, bench!.id]);
+    await db.runAsync('INSERT INTO sets(workout_exercise_id, position, weight_kg, reps, done) SELECT max(id), 0, 70, 5, 1 FROM workout_exercises', []);
+    const day = await w.dayLog(db, D);
+    expect(day.name).toBe('Chest, Evening');
+    expect(day.exercises).toHaveLength(1);
+    expect(day.exercises[0]!.sets.map((s) => s.reps)).toEqual([9, 5]);
+    await w.setTargets(db, D, bench!.id, { sets: 2, repMin: 3, repMax: 5, restSeconds: 200 });
+    expect((await w.slotsFor(db, [bench!]))[0]).toMatchObject({ sets: 2, repMin: 3, repMax: 5, restSeconds: 200 });
+    await w.clearDay(db, D);
+    expect(await counted(D)).toEqual([]);
+  });
+  it('repeats a past workout with as many sets as were done', async () => {
+    await log(D, 'Bench press', [[80, 5], [80, 5]]);
+    await log(D, 'Dip', [[0, 9]]);
+    const [past] = await counted(D);
+    expect(w.planFrom((await w.getWorkout(db, past!.id))!)).toMatchObject({ id: null, name: null, slots: [{ name: 'Bench press', sets: 2 }, { name: 'Dip', sets: 1 }] });
+    expect([...(await w.lastTimes(db)).values()].map((l) => l.sets.length)).toEqual([2, 1]);
+  });
   it('installs every program', async () => {
     for (const p of PROGRAMS) await w.addProgram(db, p);
     expect(await w.listRoutines(db)).toHaveLength(9);
   });
-  it('rotates to the routine done longest ago', async () => {
-    await w.addProgram(db, PROGRAMS[0]!);
-    let routines = await w.listRoutines(db);
-    expect(w.nextRoutine(routines)!.name).toBe('Full body A');
-    await train(routines[0]!, T0, 100, 5);
-    routines = await w.listRoutines(db);
-    expect(w.nextRoutine(routines)!.name).toBe('Full body B');
-    await train(routines[1]!, T0 + 2 * DAY, 100, 5);
-    expect(w.nextRoutine(await w.listRoutines(db))!.name).toBe('Full body A');
-  });
-  it('resumes an open workout rather than starting a second', async () => {
-    const a = await w.startWorkout(db, null);
-    expect(await w.startWorkout(db, null)).toBe(a);
-  });
-  it('drops unfinished sets on finish, and empty workouts entirely', async () => {
-    await w.addProgram(db, PROGRAMS[0]!);
-    const [r] = await w.listRoutines(db);
-    const id = await train(r!, T0, 100, 5);
-    const done = (await w.getWorkout(db, id))!;
-    expect(done.exercises).toHaveLength(1);
-    expect(done.exercises[0]!.sets).toHaveLength(3);
-    const empty = await w.startWorkout(db, r!);
-    expect(await w.finishWorkout(db, empty)).toBe(false);
-    expect(await w.getWorkout(db, empty)).toBeNull();
-    expect(await db.getAllAsync('SELECT id FROM sets', [])).toHaveLength(3);
-  });
+});
+
+describe('history and goals', () => {
   it('reads history, leaves warm-ups out, and spots records', async () => {
-    await w.addProgram(db, PROGRAMS[0]!);
-    const [r] = await w.listRoutines(db);
-    const squat = r!.slots[0]!.exerciseId;
-    await train(r!, T0, 100, 5);
-    const id = await train(r!, T0 + 7 * DAY, 105, 5);
-    const first = (await w.getWorkout(db, id))!.exercises[0]!.sets[0]!;
-    await w.updateSet(db, { ...first, warmup: true });
-    const sessions = await w.exerciseSessions(db, squat);
+    const [squat] = await find('Back squat');
+    await log('2026-12-01', 'Back squat', [[100, 5], [100, 5], [100, 5]]);
+    await log('2026-12-08', 'Back squat', [[105, 5], [105, 5], [105, 5]]);
+    const first = (await w.dayLog(db, '2026-12-08')).exercises[0]!.sets[0]!;
+    await w.updateSet(db, '2026-12-08', { ...first, warmup: true });
+    const sessions = await w.exerciseSessions(db, squat!.id);
     expect(sessions.map((s) => [s.sets.length, s.sets[0]!.weightKg])).toEqual([[2, 105], [3, 100]]);
+    expect(await w.exerciseSessions(db, squat!.id, { before: '2026-12-08' })).toHaveLength(1);
     const before = w.recordsFrom(sessions.slice(1));
-    const set = { weightKg: 105, reps: 5, seconds: null, meters: null };
-    expect(w.newRecord('weight', set, before)).toBe('Heaviest weight');
-    expect(w.newRecord('weight', { ...set, weightKg: 100, reps: 6 }, before)).toBe('Best estimated max');
-    expect(w.newRecord('weight', { ...set, weightKg: 100 }, before)).toBeNull();
-    expect(w.newRecord('weight', set, w.recordsFrom([]))).toBeNull();
-    const [last] = await w.workoutsBetween(db, '2026-12-08', '2026-12-08');
-    expect(last).toMatchObject({ sets: 2, volumeKg: 1050 });
+    expect(w.newRecord('weight', v(105, 5), before)).toBe('Heaviest weight');
+    expect(w.newRecord('weight', v(100, 6), before)).toBe('Best estimated max');
+    expect(w.newRecord('weight', v(100, 5), before)).toBeNull();
+    expect(w.newRecord('weight', { ...v(100, 5), seconds: 90 }, before)).toBeNull();
+    expect(w.newRecord('weight', v(105, 5), w.recordsFrom([]))).toBeNull();
+    expect((await counted('2026-12-08'))[0]).toMatchObject({ sets: 2, volumeKg: 1050 });
     expect(await w.setsPerMuscle(db, '2026-12-01', '2026-12-31')).toEqual([{ muscle: 'Quads', sets: 5 }]);
   });
   it('tracks an exercise goal', async () => {
-    await w.addProgram(db, PROGRAMS[0]!);
-    const [r] = await w.listRoutines(db);
-    const squat = r!.slots[0]!.exerciseId;
-    await train(r!, T0, 100, 5);
-    await w.setExerciseGoal(db, squat, { weightKg: 140, reps: 1 });
-    const e = (await w.getExercise(db, squat))!;
-    const g = w.goalProgress(e, await w.exerciseSessions(db, squat))!;
+    const [squat] = await find('Back squat');
+    await log('2026-12-01', 'Back squat', [[100, 5]]);
+    await w.setExerciseGoal(db, squat!.id, { weightKg: 140, reps: 1 });
+    const e = (await w.getExercise(db, squat!.id))!;
+    const g = w.goalProgress(e, await w.exerciseSessions(db, squat!.id))!;
     expect(g.reached).toBe(false);
     expect(g.fraction).toBeCloseTo(116.67 / 140, 3);
-    await train(r!, T0 + DAY, 140, 1);
-    expect(w.goalProgress(e, await w.exerciseSessions(db, squat))).toEqual({ fraction: 1, reached: true });
-  });
-  it('keeps workout history when its routine is deleted', async () => {
-    await w.addProgram(db, PROGRAMS[0]!);
-    const [r] = await w.listRoutines(db);
-    const id = await train(r!, T0, 100, 5);
-    await w.deleteRoutine(db, r!.id);
-    expect((await w.getWorkout(db, id))!.routineId).toBeNull();
+    await log('2026-12-02', 'Back squat', [[140, 1]]);
+    expect(w.goalProgress(e, await w.exerciseSessions(db, squat!.id))).toEqual({ fraction: 1, reached: true });
   });
 });
 
-describe('workouts you build yourself', () => {
-  const T0 = new Date(2026, 11, 1, 18).getTime();
-  const DAY = 86_400_000;
-  const find = async (...names: string[]) => { const all = await w.listExercises(db); return names.map((n) => all.find((e) => e.name === n)!); };
-  const v = (weightKg: number, reps: number, warmup = false) => ({ weightKg, reps, seconds: null, meters: null, warmup });
-  const active = async () => (await w.getWorkout(db, (await w.activeWorkoutId(db))!))!;
-  const names = async () => (await active()).exercises.map((x) => x.exercise.name);
-
-  it('starts from hand-picked exercises and names itself after the muscles', async () => {
-    const picks = await find('Bench press', 'Lat pulldown');
-    const id = await w.startWorkout(db, { id: null, name: null, slots: await w.slotsFor(db, picks) }, T0);
-    const [bench, lat] = (await active()).exercises;
-    for (let i = 0; i < 3; i++) await w.logSet(db, bench!.id, v(60, 8));
-    await w.logSet(db, lat!.id, v(50, 10));
-    await w.finishWorkout(db, id, T0 + 1);
-    expect((await w.getWorkout(db, id))!.name).toBe('Chest and back');
-  });
-  it('starts empty and grows as you go', async () => {
-    const id = await w.startWorkout(db, null);
-    await w.addToWorkout(db, id, await find('Hip thrust', 'Plank'));
-    await w.addToWorkout(db, id, await find('Run'));
-    expect(await names()).toEqual(['Hip thrust', 'Plank', 'Run']);
-  });
-  it('fills planned sets, then adds extras, and keeps warm-ups on top of the plan', async () => {
-    const id = await w.startWorkout(db, null);
-    await w.addToWorkout(db, id, await find('Bench press'));
-    const we = (await active()).exercises[0]!.id;
-    await w.logSet(db, we, v(40, 10, true));
-    for (let i = 0; i < 4; i++) await w.logSet(db, we, v(60, 8 - i));
-    const sets = (await active()).exercises[0]!.sets;
-    expect(sets.map((s) => [s.warmup, s.reps, s.done])).toEqual([[true, 10, true], [false, 8, true], [false, 7, true], [false, 6, true], [false, 5, true]]);
-  });
-  it('changes the number of sets without losing finished ones', async () => {
-    const id = await w.startWorkout(db, null);
-    await w.addToWorkout(db, id, await find('Bench press'));
-    const we = (await active()).exercises[0]!.id;
-    const t = { repMin: 5, repMax: 5, restSeconds: 60 };
-    await w.logSet(db, we, v(60, 8));
-    await w.logSet(db, we, v(60, 8));
-    await w.setTargets(db, we, { sets: 5, ...t });
-    expect((await active()).exercises[0]!.sets.map((s) => s.done)).toEqual([true, true, false, false, false]);
-    await w.setTargets(db, we, { sets: 1, ...t });
-    expect((await active()).exercises[0]!.sets.map((s) => s.done)).toEqual([true, true]);
-  });
-  it('swaps in place, or after the old one once sets are done', async () => {
-    const id = await w.startWorkout(db, null);
-    await w.addToWorkout(db, id, await find('Bench press', 'Lat pulldown', 'Plank'));
-    const [dip, curl] = await find('Dip', 'Hammer curl');
-    await w.swapExercise(db, (await active()).exercises[1]!.id, dip!);
-    expect(await names()).toEqual(['Bench press', 'Dip', 'Plank']);
-    const bench = (await active()).exercises[0]!.id;
-    await w.logSet(db, bench, v(60, 8));
-    await w.swapExercise(db, bench, curl!);
-    expect(await names()).toEqual(['Bench press', 'Hammer curl', 'Dip', 'Plank']);
-    expect((await active()).exercises[0]!).toMatchObject({ targetSets: 1, sets: [{ done: true }] });
-  });
-  it('reorders', async () => {
-    const id = await w.startWorkout(db, null);
-    await w.addToWorkout(db, id, await find('Bench press', 'Dip', 'Plank'));
-    const ids = (await active()).exercises.map((x) => x.id);
-    await w.reorderExercises(db, [ids[2]!, ids[0]!, ids[1]!]);
-    expect(await names()).toEqual(['Plank', 'Bench press', 'Dip']);
-  });
-  it('repeats a past workout and remembers its sets and rest', async () => {
-    const id = await w.startWorkout(db, null, T0);
-    await w.addToWorkout(db, id, await find('Bench press', 'Dip'));
-    const [bench, dip] = (await active()).exercises;
-    await w.setTargets(db, bench!.id, { sets: 2, repMin: 3, repMax: 5, restSeconds: 200 });
-    for (let i = 0; i < 2; i++) await w.logSet(db, bench!.id, v(80, 5));
-    await w.logSet(db, dip!.id, v(0, 9));
-    await w.finishWorkout(db, id, T0 + 1);
-    const plan = w.planFrom((await w.getWorkout(db, id))!);
-    expect(plan).toMatchObject({ id: null, name: null, slots: [{ name: 'Bench press', sets: 2, repMin: 3, repMax: 5, restSeconds: 200 }, { name: 'Dip', sets: 1 }] });
-    await w.startWorkout(db, plan, T0 + DAY);
-    expect(await names()).toEqual(['Bench press', 'Dip']);
-    expect((await w.slotsFor(db, await find('Bench press')))[0]).toMatchObject({ sets: 2, restSeconds: 200 });
-    const last = await w.lastTimes(db);
-    expect([...last.values()].map((l) => l.sets.length)).toEqual([2, 1]);
-  });
-});
-
-describe('logging styles', () => {
-  const T0 = new Date(2026, 11, 20, 18, 30).getTime();
-  async function log(at: number, v: { weightKg: number; reps: number; seconds: number | null }, timed: boolean) {
-    const bench = (await w.listExercises(db)).find((e) => e.name === 'Bench press')!;
-    const id = await w.startWorkout(db, { id: null, name: null, slots: await w.slotsFor(db, [bench]) }, at);
-    await w.logSet(db, (await w.getWorkout(db, id))!.exercises[0]!.id, { ...v, meters: null, warmup: false });
-    return { id, bench, finish: () => w.finishWorkout(db, id, at + 3_000_000, timed) };
+describe('updating from a version with open workouts', () => {
+  async function leaveOpen(name: string, done: number) {
+    const r = await db.runAsync('INSERT INTO workouts(name, day, started_at) VALUES(?,?,?)', [name, '2026-12-31', at('2026-12-31')]);
+    const [bench, dip] = await find('Bench press', 'Dip');
+    for (const [i, e] of [bench!, dip!].entries()) {
+      const x = await db.runAsync('INSERT INTO workout_exercises(workout_id, exercise_id, position, target_sets, rep_min, rep_max, rest_seconds) VALUES(?,?,?,3,8,12,120)', [r.lastInsertRowId, e.id, i]);
+      for (let n = 0; n < 3; n++) await db.runAsync('INSERT INTO sets(workout_exercise_id, position, weight_kg, reps, done) VALUES(?,?,60,8,?)', [x.lastInsertRowId, n, i === 0 && n < done ? 1 : 0]);
+    }
   }
-  it('asks for a style until one is picked', async () => {
-    expect((await loadSettings(db)).logStyle).toBeNull();
-    await saveSettings(db, { logStyle: 'timer' });
-    expect((await loadSettings(db)).logStyle).toBe('timer');
+  it('keeps the sets that were done and drops the rest', async () => {
+    await leaveOpen('Workout', 2);
+    await migrate(db);
+    expect(await counted('2026-12-31')).toMatchObject([{ name: 'Chest', sets: 2 }]);
+    expect((await w.dayLog(db, '2026-12-31')).exercises).toHaveLength(1);
   });
-  it('keeps how long a set took without mistaking it for a hold', async () => {
-    const { id, bench, finish } = await log(T0, { weightKg: 60, reps: 9, seconds: 42 }, true);
-    await finish();
-    const workout = (await w.getWorkout(db, id))!;
-    expect(workout.exercises[0]!.sets).toHaveLength(1);
-    expect(workout.exercises[0]!.sets[0]).toMatchObject({ reps: 9, seconds: 42 });
-    expect(workout.endedAt! - workout.startedAt).toBe(3_000_000);
-    const before = w.recordsFrom(await w.exerciseSessions(db, bench.id));
-    expect(w.newRecord('weight', { weightKg: 60, reps: 9, seconds: 90, meters: null }, before)).toBeNull();
+  it('drops one where nothing was logged', async () => {
+    await leaveOpen('Upper A', 0);
+    await migrate(db);
+    expect(await db.getAllAsync('SELECT id FROM workouts', [])).toEqual([]);
   });
-  it('logs a past day, with no length when nothing was timed', async () => {
-    const { id, finish } = await log(T0, { weightKg: 60, reps: 9, seconds: null }, false);
-    await w.setWorkoutDay(db, id, '2026-12-15');
-    await finish();
-    const workout = (await w.getWorkout(db, id))!;
-    expect(workout.day).toBe('2026-12-15');
-    expect(workout.startedAt).toBe(new Date(2026, 11, 15, 18, 30).getTime());
-    expect(workout.endedAt).toBe(workout.startedAt);
-  });
-  it('remembers a running set, for its own workout only, and out of backups', async () => {
-    const set = { exercise: 3, startedAt: T0, stoppedAt: null, warmup: false, weightKg: 60 };
-    await saveClock(db, { workoutId: 7, set, rest: null });
-    expect((await loadClock(db, 7)).set).toEqual(set);
-    expect((await loadClock(db, 8)).set).toBeNull();
-    expect(await loadSettings(db)).not.toHaveProperty('clock');
-    expect(await exportBackup(db)).not.toContain('startedAt');
-    await saveClock(db, { workoutId: 7, set: null, rest: null });
-    expect((await loadClock(db, 7)).set).toBeNull();
+});
+
+describe('what is going on right now', () => {
+  it('remembers a running set and lined-up exercises, out of settings and backups', async () => {
+    const set = { exerciseId: 3, startedAt: 1, stoppedAt: null, warmup: false, weightKg: 60 };
+    await saveTimer(db, { set, rest: null, last: null });
+    await savePending(db, { day: '2026-12-31', slots: await w.slotsFor(db, await find('Dip')), routine: null }, '2026-12-31');
+    expect((await loadTimer(db)).set).toEqual(set);
+    expect((await loadPending(db, '2026-12-31')).slots).toMatchObject([{ name: 'Dip' }]);
+    expect((await loadPending(db, '2026-12-30')).slots).toEqual([]);
+    await savePending(db, { day: '2026-12-10', slots: await w.slotsFor(db, await find('Plank')), routine: null }, '2026-12-31');
+    expect((await loadPending(db, '2026-12-31')).slots).toMatchObject([{ name: 'Dip' }]);
+    await savePending(db, { day: '2026-12-31', slots: [], routine: null }, '2026-12-31');
+    expect((await loadPending(db, '2026-12-10')).slots).toEqual([]);
+    const settings = await loadSettings(db);
+    expect(settings).not.toHaveProperty('timer');
+    expect(settings.suggest).toBe(false);
+    expect(await exportBackup(db)).not.toMatch(/startedAt|pending/);
+    await saveTimer(db, { set: null, rest: null, last: null });
+    expect((await loadTimer(db)).set).toBeNull();
   });
 });
 

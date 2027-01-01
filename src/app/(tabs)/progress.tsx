@@ -1,5 +1,5 @@
-import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { BarChart, LineChart, RankedBars } from '../../components/charts';
 import { useOverlays } from '../../components/overlays';
@@ -12,7 +12,7 @@ import { addDays, dayRange, daysBetween, longDate, relativeDay, shortDate, weekS
 import { targetFor } from '../../domain/goals';
 import { sumNutrients } from '../../domain/nutrients';
 import { best1Rm, trend } from '../../domain/training';
-import { formatCount, formatDuration, formatWeight, fromKg } from '../../domain/units';
+import { formatCount, formatWeight, fromKg } from '../../domain/units';
 import { useData } from '../../lib/data';
 import { dataChanged, useLive } from '../../lib/live';
 import { useToday } from '../../lib/useToday';
@@ -21,7 +21,9 @@ type Tab = 'training' | 'nutrition' | 'body';
 const RANGES = [{ key: 4, label: '4 weeks' }, { key: 12, label: '12 weeks' }, { key: 52, label: '1 year' }];
 
 export default function Progress() {
-  const [tab, setTab] = useState<Tab>('training');
+  const params = useLocalSearchParams<{ tab?: Tab; at?: string }>();
+  const [tab, setTab] = useState<Tab>(params.tab ?? 'training');
+  useEffect(() => { if (params.tab) setTab(params.tab); }, [params.tab, params.at]);
   const [weeks, setWeeks] = useState(12);
   return (
     <Screen tab title="Progress" headerBelow={(
@@ -38,7 +40,6 @@ export default function Progress() {
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 function Training({ weeks }: { weeks: number }) {
-  const [limit, setLimit] = useState(8);
   const router = useRouter();
   const today = useToday();
   const { db, settings: { unit, workoutsPerWeek } } = useData();
@@ -54,7 +55,7 @@ function Training({ weeks }: { weeks: number }) {
     return { workouts: await workoutsBetween(db, start, today), muscles: await setsPerMuscle(db, addDays(today, -6), today), rows };
   }, [db, start, today]);
   if (!data) return <Loading />;
-  if (!data.rows.length) return <Empty title="No workouts yet" text="Finish a workout to see your weeks, muscles and lifts here." action="Go to Train" onPress={() => router.navigate('/train')} />;
+  if (!data.rows.length) return <Empty title="No workouts yet" text="Log a few sets to see your weeks, muscles and lifts here." action="Go to Workouts" onPress={() => router.navigate('/workouts')} />;
   const bars = Array.from({ length: weeks }, (_, i) => {
     const from = addDays(start, 7 * i), to = addDays(from, 6);
     const list = data.workouts.filter((w) => w.day >= from && w.day <= to);
@@ -73,13 +74,6 @@ function Training({ weeks }: { weeks: number }) {
             detail={[now != null ? `Max about ${Math.round(fromKg(now, unit))} ${unit}${change ? `, ${change > 0 ? 'up' : 'down'} ${Math.abs(fromKg(change, unit)).toFixed(0)}` : ''}` : plural(e.sessions, 'session'),
               goal ? (goal.reached ? 'goal reached' : `${Math.round(goal.fraction * 100)}% to goal`) : null].filter(Boolean).join(', ')} />
         ))}
-      </Section>
-      <Section title="History">
-        {data.workouts.slice(0, limit).map((w) => (
-          <Row key={w.id} title={w.name} detail={`${relativeDay(w.day, today)}${w.endedAt > w.startedAt ? `, ${formatDuration((w.endedAt - w.startedAt) / 1000)}` : ''}, ${plural(w.sets, 'set')}${w.volumeKg ? `, ${formatCount(fromKg(w.volumeKg, unit))} ${unit} lifted` : ''}`}
-            onPress={() => router.push({ pathname: '/workout/[id]', params: { id: w.id } })} />
-        ))}
-        {data.workouts.length > limit ? <TextButton label="Show more" onPress={() => setLimit(limit + 20)} /> : null}
       </Section>
     </>
   );
@@ -127,7 +121,7 @@ function Nutrition({ weeks }: { weeks: number }) {
       ) : null}
       <Section title="Days">
         {[...days].reverse().slice(0, limit).map((d) => (
-          <Row key={d.day} title={`${formatCount(d.n.kcal ?? 0)} cal`} detail={`${relativeDay(d.day, today)}: ${Math.round(d.n.protein ?? 0)} g protein, ${Math.round(d.n.carbs ?? 0)} g carbs, ${Math.round(d.n.fat ?? 0)} g fat`} onPress={() => router.navigate({ pathname: '/food', params: { day: d.day } })} />
+          <Row key={d.day} title={`${formatCount(d.n.kcal ?? 0)} cal`} detail={`${relativeDay(d.day, today)}: ${Math.round(d.n.protein ?? 0)} g protein, ${Math.round(d.n.carbs ?? 0)} g carbs, ${Math.round(d.n.fat ?? 0)} g fat`} onPress={() => router.navigate({ pathname: '/food', params: { day: d.day, at: Date.now() } })} />
         ))}
         {days.length > limit ? <TextButton label="Show more" onPress={() => setLimit(limit + 30)} /> : null}
       </Section>
