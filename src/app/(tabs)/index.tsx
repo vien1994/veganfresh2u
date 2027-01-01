@@ -6,12 +6,12 @@ import { DayCard } from '../../components/nutrition';
 import { Card, Icon, IconButton, Screen, T, TextButton } from '../../components/ui';
 import { entriesBetween } from '../../db/foods';
 import { bodyWeights, latestBodyWeight } from '../../db/settings';
-import { exerciseSessions, trainedExercises, workoutsBetween } from '../../db/workouts';
+import { exerciseSessions, newBests, trainedExercises, workoutsBetween } from '../../db/workouts';
 import { addDays, daysBetween, longDate, relativeDayInline, weekStart } from '../../domain/dates';
 import { targetFor } from '../../domain/goals';
 import { NUTRIENT_KEYS, NUTRIENTS, sumNutrients } from '../../domain/nutrients';
 import { best1Rm, trend } from '../../domain/training';
-import { formatCount, formatWeight, fromKg } from '../../domain/units';
+import { formatWeight, fromKg } from '../../domain/units';
 import { useData } from '../../lib/data';
 import { useLive } from '../../lib/live';
 import { useToday } from '../../lib/useToday';
@@ -33,7 +33,7 @@ export default function Home() {
       return { e, maxes };
     }));
     return {
-      week: recent.filter((w) => w.day >= weekStart(day)), last: recent[0] ?? null,
+      week: recent.filter((w) => w.day >= weekStart(day)), bests: await newBests(db, weekStart(day)), last: recent[0] ?? null,
       // The lifts trained most often say more than whichever came last.
       lifts: lifts.filter((l) => l.maxes.length > 1).sort((a, b) => b.maxes.length - a.maxes.length).slice(0, 4),
     };
@@ -44,7 +44,7 @@ export default function Home() {
   const low = lowNutrients();
   const goal = settings.workoutsPerWeek;
   const week = training?.week ?? [];
-  const weekSets = week.reduce((n, w) => n + w.sets, 0), weekLifted = week.reduce((n, w) => n + w.volumeKg, 0);
+  const weekSets = week.reduce((n, w) => n + w.sets, 0), bests = training?.bests ?? 0;
 
   /** Lowest vitamins and minerals this week. Skips those most foods did not list: a low total there means nothing. */
   function lowNutrients() {
@@ -67,14 +67,14 @@ export default function Home() {
       </Stat>
       {!settings.goalsSet ? <TextButton label="These are starter goals. Set your own" onPress={() => router.push('/goals')} style={{ paddingHorizontal: 8, marginBottom: -8 }} /> : null}
 
-      <Stat label={`${week.length} of ${goal} workouts this week, ${weekSets} sets, ${formatCount(fromKg(weekLifted, unit))} ${unit} lifted. Open training progress`} onPress={() => router.navigate({ pathname: '/progress', params: { tab: 'training', at: Date.now() } })}>
+      <Stat label={`${week.length} of ${goal} workouts this week, ${weekSets} sets, ${bests} exercises with a new best. Open training progress`} onPress={() => router.navigate({ pathname: '/progress', params: { tab: 'training', at: Date.now() } })}>
         <Card style={{ gap: 14 }}>
           <T v="heading">This week</T>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {Array.from({ length: Math.max(goal, week.length) }, (_, i) => <View key={i} style={{ flex: 1, height: 10, borderRadius: 5, backgroundColor: i < week.length ? t.accent : t.line }} />)}
           </View>
           <View style={{ flexDirection: 'row', gap: 12 }}>
-            {[[`${week.length} of ${goal}`, 'Workouts'], [String(weekSets), 'Sets'], [formatCount(fromKg(weekLifted, unit)), `${unit} lifted`]].map(([value, name]) => (
+            {[[`${week.length} of ${goal}`, 'Workouts'], [String(weekSets), 'Sets'], [String(bests), bests === 1 ? 'New best' : 'New bests']].map(([value, name]) => (
               <View key={name} style={{ flex: 1 }}><T v="heading" numberOfLines={1}>{value}</T><T v="small" tone="soft">{name}</T></View>
             ))}
           </View>

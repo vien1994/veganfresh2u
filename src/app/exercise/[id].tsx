@@ -44,9 +44,11 @@ export default function ExerciseDetail() {
   });
   const r = recordsFrom(sessions);
   const records: [string, string][] = [];
+  if (r.heaviestKg) {
+    const top = Math.max(...sessions.flatMap((s) => s.sets).filter((s) => s.weightKg === r.heaviestKg).map((s) => s.reps ?? 0));
+    records.push(['Heaviest weight', `${formatWeight(r.heaviestKg, unit)} ${unit} × ${top}`]);
+  }
   if (r.best1RmKg) records.push(['Estimated one-rep max', `${Math.round(fromKg(r.best1RmKg, unit))} ${unit}`]);
-  if (r.heaviestKg) records.push(['Heaviest weight', `${formatWeight(r.heaviestKg, unit)} ${unit}`]);
-  if (r.bestVolumeKg) records.push(['Most lifted in a session', `${Math.round(fromKg(r.bestVolumeKg, unit)).toLocaleString('en-US')} ${unit}`]);
   if (!byWeight && r.mostReps) records.push(['Most reps', String(r.mostReps)]);
   if (e.kind === 'time' && r.longestSeconds) records.push(['Longest hold', `${r.longestSeconds} s`]);
   if (e.kind === 'cardio' && r.longestSeconds) records.push(['Longest session', formatDuration(r.longestSeconds)]);

@@ -49,8 +49,10 @@ export type Rest = { endsAt: number; next: string };
 /**
  * Saved, so leaving the screen or a killed app does not lose a 40 minute run.
  * `last` is what was trained most recently: its day, so training past midnight stays one day, and its exercise, to come back to.
+ * `hidden` holds the exercises put away with Finish, so the timer starts clean while the log keeps them.
  */
-export type Timer = { set: SetClock | null; rest: Rest | null; last: { day: Day; at: number; exerciseId: number } | null };
+export type Timer = { set: SetClock | null; rest: Rest | null; last: { day: Day; at: number; exerciseId: number } | null; hidden: { day: Day; ids: number[] } | null };
+export const IDLE: Timer = { set: null, rest: null, last: null, hidden: null };
 /** Exercises lined up for a day with nothing logged yet. They join the log with their first set. */
 export type Pending = { day: Day; slots: Slot[]; routine: { id: number; name: string } | null };
 
@@ -62,8 +64,8 @@ async function writeState(db: Db, key: (typeof STATE_KEYS)[number], value: unkno
   if (value == null) await db.runAsync('DELETE FROM settings WHERE key = ?', [key]);
   else await db.runAsync('INSERT INTO settings(key, value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [key, JSON.stringify(value)]);
 }
-export const loadTimer = async (db: Db): Promise<Timer> => (await readState<Timer>(db, 'timer')) ?? { set: null, rest: null, last: null };
-export const saveTimer = (db: Db, t: Timer) => writeState(db, 'timer', t.set || t.rest || t.last ? t : null);
+export const loadTimer = async (db: Db): Promise<Timer> => ({ ...IDLE, ...(await readState<Timer>(db, 'timer')) });
+export const saveTimer = (db: Db, t: Timer) => writeState(db, 'timer', t.set || t.rest || t.last || t.hidden ? t : null);
 const noneYet = (day: Day): Pending => ({ day, slots: [], routine: null });
 export const loadPending = async (db: Db, day: Day): Promise<Pending> => (await readState<Pending[]>(db, 'pending'))?.find((p) => p.day === day) ?? noneYet(day);
 /** Each day keeps its own list. Lists left over from days that are neither this one nor current are dropped, or old blanks would pile up. */

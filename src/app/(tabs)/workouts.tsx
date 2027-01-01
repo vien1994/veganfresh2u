@@ -8,8 +8,7 @@ import { LogExercise } from '../../components/workout/LogExercise';
 import { useExerciseSheets } from '../../components/workout/useExerciseSheets';
 import { workoutsBetween, type Plan } from '../../db/workouts';
 import { addDays, longDate, relativeDay, relativeDayInline } from '../../domain/dates';
-import { volumeKg } from '../../domain/training';
-import { formatCount, formatDuration, fromKg } from '../../domain/units';
+import { formatDuration } from '../../domain/units';
 import { useData } from '../../lib/data';
 import { useDayLog } from '../../lib/dayLog';
 import { askForExercises } from '../../lib/handoff';
@@ -17,6 +16,7 @@ import { useLive } from '../../lib/live';
 import { useToday } from '../../lib/useToday';
 
 const sets = (n: number) => `${n} ${n === 1 ? 'set' : 'sets'}`;
+const exercises = (n: number) => `${n} ${n === 1 ? 'exercise' : 'exercises'}`;
 
 /** The training log, one day at a time. Everything saves as it is typed: nothing to start, finish or resume. */
 export default function Workouts() {
@@ -37,7 +37,6 @@ export default function Workouts() {
   const { menu, edit, sheets } = useExerciseSheets(log, false);
   const earlier = useLive(() => workoutsBetween(db, '0000-01-01', addDays(today, -1)), [db, today]);
   const logged = (log.data?.exercises ?? []).flatMap((x) => x.sets).filter((s) => !s.warmup);
-  const lifted = volumeKg(logged);
 
   const add = () => {
     const ticket = askForExercises((p) => { void log.add(p).then((ids) => setOpen((o) => ({ ids: [...o.ids, ...ids], focus: ids.length === 1 ? ids[0]! : null }))); });
@@ -68,7 +67,7 @@ export default function Workouts() {
             <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 6, minHeight: 52 }}>
               <View style={{ flex: 1 }}>
                 <T v="heading" numberOfLines={1}>{log.data.name}</T>
-                <T v="small" tone="soft">{[sets(logged.length), lifted ? `${formatCount(fromKg(lifted, unit))} ${unit} lifted` : ''].filter(Boolean).join(', ')}</T>
+                <T v="small" tone="soft">{`${exercises(log.data.exercises.filter((x) => x.sets.some((s) => !s.warmup)).length)}, ${sets(logged.length)}`}</T>
               </View>
               <IconButton icon="dots-horizontal" label="Save or delete this log" onPress={more} />
             </View>
@@ -85,7 +84,7 @@ export default function Workouts() {
         <Section title="Earlier">
           {earlier.slice(0, limit).map((w) => (
             <Row key={w.id} title={w.name} onPress={() => go(w.day)}
-              detail={[relativeDay(w.day, today), sets(w.sets), w.volumeKg ? `${formatCount(fromKg(w.volumeKg, unit))} ${unit} lifted` : '', w.endedAt > w.startedAt ? formatDuration((w.endedAt - w.startedAt) / 1000) : ''].filter(Boolean).join(', ')} />
+              detail={[relativeDay(w.day, today), exercises(w.exercises), sets(w.sets), w.endedAt > w.startedAt ? formatDuration((w.endedAt - w.startedAt) / 1000) : ''].filter(Boolean).join(', ')} />
           ))}
           {earlier.length > limit ? <TextButton label="Show more" onPress={() => setLimit(limit + 30)} /> : null}
         </Section>

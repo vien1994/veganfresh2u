@@ -59,8 +59,8 @@ function Training({ weeks }: { weeks: number }) {
   const bars = Array.from({ length: weeks }, (_, i) => {
     const from = addDays(start, 7 * i), to = addDays(from, 6);
     const list = data.workouts.filter((w) => w.day >= from && w.day <= to);
-    const lifted = list.reduce((s, w) => s + w.volumeKg, 0);
-    return { label: shortDate(from), value: list.length, detail: `Week of ${shortDate(from)}: ${formatCount(fromKg(lifted, unit))} ${unit} lifted` };
+    const sets = list.reduce((n, w) => n + w.sets, 0);
+    return { label: shortDate(from), value: list.length, detail: `Week of ${shortDate(from)}: ${plural(sets, 'set')}` };
   });
   const hit = bars.filter((b) => b.value >= workoutsPerWeek).length;
   return (

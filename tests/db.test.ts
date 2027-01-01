@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { exportBackup, importBackup } from '../src/db/backup';
 import { PROGRAMS } from '../src/db/exercises';
 import * as foods from '../src/db/foods';
-import { loadSettings, saveSettings, setBodyWeight, bodyWeights, loadPending, loadTimer, savePending, saveTimer } from '../src/db/settings';
+import { loadSettings, saveSettings, setBodyWeight, bodyWeights, IDLE, loadPending, loadTimer, savePending, saveTimer } from '../src/db/settings';
 import { migrate } from '../src/db/schema';
 import * as w from '../src/db/workouts';
 import type { Db } from '../src/db/types';
@@ -179,7 +179,11 @@ describe('history and goals', () => {
     expect(w.newRecord('weight', v(100, 5), before)).toBeNull();
     expect(w.newRecord('weight', { ...v(100, 5), seconds: 90 }, before)).toBeNull();
     expect(w.newRecord('weight', v(105, 5), w.recordsFrom([]))).toBeNull();
-    expect((await counted('2026-12-08'))[0]).toMatchObject({ sets: 2, volumeKg: 1050 });
+    expect((await counted('2026-12-08'))[0]).toMatchObject({ sets: 2, exercises: 1 });
+    await log('2026-12-08', 'Dip', [[0, 9]]);
+    expect(await w.newBests(db, '2026-12-08')).toBe(1);
+    expect(await w.newBests(db, '2026-12-09')).toBe(0);
+    await w.removeFromDay(db, '2026-12-08', (await find('Dip'))[0]!.id);
     expect(await w.setsPerMuscle(db, '2026-12-01', '2026-12-31')).toEqual([{ muscle: 'Quads', sets: 5 }]);
   });
   it('tracks an exercise goal', async () => {
@@ -220,7 +224,7 @@ describe('updating from a version with open workouts', () => {
 describe('what is going on right now', () => {
   it('remembers a running set and lined-up exercises, out of settings and backups', async () => {
     const set = { exerciseId: 3, startedAt: 1, stoppedAt: null, warmup: false, weightKg: 60 };
-    await saveTimer(db, { set, rest: null, last: null });
+    await saveTimer(db, { ...IDLE, set });
     await savePending(db, { day: '2026-12-31', slots: await w.slotsFor(db, await find('Dip')), routine: null }, '2026-12-31');
     expect((await loadTimer(db)).set).toEqual(set);
     expect((await loadPending(db, '2026-12-31')).slots).toMatchObject([{ name: 'Dip' }]);
@@ -233,7 +237,7 @@ describe('what is going on right now', () => {
     expect(settings).not.toHaveProperty('timer');
     expect(settings.suggest).toBe(false);
     expect(await exportBackup(db)).not.toMatch(/startedAt|pending/);
-    await saveTimer(db, { set: null, rest: null, last: null });
+    await saveTimer(db, IDLE);
     expect((await loadTimer(db)).set).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import { fromDay, type Day } from '../domain/dates';
-import { best1Rm, estimate1Rm, nameForMuscles, volumeKg, type Equipment, type ExerciseKind, type Muscle, type SetValues } from '../domain/training';
+import { best1Rm, estimate1Rm, nameForMuscles, type Equipment, type ExerciseKind, type Muscle, type SetValues } from '../domain/training';
 import type { Program } from './exercises';
 import type { Db } from './types';
 
@@ -293,12 +293,12 @@ export async function exerciseSessions(db: Db, exerciseId: number, opts: { limit
   }));
 }
 
-export type WorkoutSummary = { id: number; name: string; day: Day; startedAt: number; endedAt: number; sets: number; volumeKg: number };
+export type WorkoutSummary = { id: number; name: string; day: Day; startedAt: number; endedAt: number; sets: number; exercises: number };
 
 export const workoutsBetween = (db: Db, from: Day, to: Day) =>
   db.getAllAsync<WorkoutSummary>(
     `SELECT w.id, w.name, w.day, w.started_at AS startedAt, w.ended_at AS endedAt,
-       count(s.id) AS sets, coalesce(sum(s.weight_kg * s.reps), 0) AS volumeKg
+       count(s.id) AS sets, count(DISTINCT CASE WHEN s.id IS NOT NULL THEN we.exercise_id END) AS exercises
      FROM workouts w LEFT JOIN workout_exercises we ON we.workout_id = w.id LEFT JOIN sets s ON s.workout_exercise_id = we.id AND s.warmup = 0
      WHERE w.ended_at IS NOT NULL AND w.day >= ? AND w.day <= ? GROUP BY w.id ORDER BY w.started_at DESC`, [from, to]);
 
@@ -316,14 +316,14 @@ export const trainedExercises = (db: Db) =>
      JOIN workout_exercises we ON we.exercise_id = e.id JOIN workouts w ON w.id = we.workout_id
      WHERE w.ended_at IS NOT NULL GROUP BY e.id ORDER BY max(w.started_at) DESC, sessions DESC`, []);
 
-export type Records = { best1RmKg: number | null; heaviestKg: number | null; mostReps: number | null; longestSeconds: number | null; farthestMeters: number | null; bestVolumeKg: number | null };
+export type Records = { best1RmKg: number | null; heaviestKg: number | null; mostReps: number | null; longestSeconds: number | null; farthestMeters: number | null };
 
 export function recordsFrom(sessions: Session[]): Records {
   const all = sessions.flatMap((s) => s.sets);
   const max = (xs: (number | null)[]) => xs.reduce<number | null>((m, x) => (x != null && x > 0 && (m == null || x > m) ? x : m), null);
   return {
     best1RmKg: best1Rm(all), heaviestKg: max(all.filter((s) => s.reps).map((s) => s.weightKg)), mostReps: max(all.map((s) => s.reps)),
-    longestSeconds: max(all.map((s) => s.seconds)), farthestMeters: max(all.map((s) => s.meters)), bestVolumeKg: max(sessions.map((s) => volumeKg(s.sets))),
+    longestSeconds: max(all.map((s) => s.seconds)), farthestMeters: max(all.map((s) => s.meters)),
   };
 }
 
@@ -336,6 +336,17 @@ export function newRecord(kind: ExerciseKind, set: SetValues, before: Records): 
   if (beats(estimate1Rm(set.weightKg, set.reps), before.best1RmKg)) return 'Best estimated max';
   if (kind === 'bodyweight' && !set.weightKg && beats(set.reps, before.mostReps)) return 'Most reps';
   return null;
+}
+
+/** How many exercises got a new best since a day, each counted once. */
+export async function newBests(db: Db, since: Day): Promise<number> {
+  const recent = (await trainedExercises(db)).filter((e) => e.last_day >= since);
+  const beaten = await Promise.all(recent.map(async (e) => {
+    const sessions = await exerciseSessions(db, e.id);
+    const before = recordsFrom(sessions.filter((s) => s.day < since));
+    return sessions.some((s) => s.day >= since && s.sets.some((x) => newRecord(e.kind, x, before)));
+  }));
+  return beaten.filter(Boolean).length;
 }
 
 /** 0 to 1 progress to a weight-for-reps goal, compared by estimated max so any rep count counts. */

@@ -1,6 +1,6 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useRouter } from 'expo-router';
-import { useState, type ComponentProps, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type ComponentRef, type ReactNode, type Ref } from 'react';
 import {
   ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View,
   type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle,
@@ -183,16 +183,18 @@ export function Meter({ fraction, color, height = 8, style }: { fraction: number
 }
 
 /** Screen frame: title bar, scrolling body, and an optional footer that stays above the keyboard and system bar. */
-export function Screen({ title, subtitle, back, right, footer, children, scroll = true, tab, headerBelow }: {
-  title?: string; subtitle?: string; back?: boolean | 'close'; right?: ReactNode; footer?: ReactNode; children: ReactNode; scroll?: boolean; tab?: boolean; headerBelow?: ReactNode;
+export function Screen({ title, subtitle, back, right, footer, children, scroll = true, tab, headerBelow, topOn }: {
+  title?: string; subtitle?: string; back?: boolean | 'close'; right?: ReactNode; footer?: ReactNode; children: ReactNode; scroll?: boolean; tab?: boolean; headerBelow?: ReactNode; /** Scrolls back to the top when this changes. */ topOn?: string | number;
 }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const bottom = tab ? 0 : insets.bottom;
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => { scroller.current?.scrollTo({ y: 0, animated: false }); }, [topOn]);
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
   return (
-    <KeyboardAvoidingView behavior="padding" enabled={!tab} style={{ flex: 1, backgroundColor: t.bg, paddingTop: insets.top }}>
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: t.bg, paddingTop: insets.top }}>
       {title != null || back ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 64, paddingLeft: back ? 6 : GUTTER + 6, paddingRight: GUTTER, gap: 4 }}>
           {back ? <IconButton icon={back === 'close' ? 'close' : 'arrow-left'} label={back === 'close' ? 'Close' : 'Back'} onPress={goBack} /> : null}
@@ -205,7 +207,7 @@ export function Screen({ title, subtitle, back, right, footer, children, scroll 
       ) : null}
       {headerBelow}
       {scroll ? (
-        <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1 }}
+        <ScrollView ref={scroller} keyboardShouldPersistTaps="handled" style={{ flex: 1 }}
           contentContainerStyle={{ paddingHorizontal: GUTTER, paddingBottom: 24 + (footer ? 0 : bottom) }}>{children}</ScrollView>
       ) : <View style={{ flex: 1 }}>{children}</View>}
       {footer ? <View style={{ paddingHorizontal: GUTTER, paddingTop: 10, paddingBottom: 12 + bottom }}>{footer}</View> : null}
