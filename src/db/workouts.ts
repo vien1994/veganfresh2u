@@ -1,4 +1,4 @@
-import { toDay, type Day } from '../domain/dates';
+import { fromDay, toDay, type Day } from '../domain/dates';
 import { best1Rm, estimate1Rm, nameForMuscles, volumeKg, type Equipment, type ExerciseKind, type Muscle, type SetValues } from '../domain/training';
 import type { Program } from './exercises';
 import type { Db } from './types';
@@ -261,8 +261,20 @@ export async function removeExerciseFromWorkout(db: Db, workoutExerciseId: numbe
   await db.runAsync('DELETE FROM workout_exercises WHERE id = ?', [workoutExerciseId]);
 }
 
-/** Keeps completed sets only. Returns false, and discards the workout, if there were none. */
-export async function finishWorkout(db: Db, id: number, now = Date.now()): Promise<boolean> {
+/** Moves a workout to another day, keeping its time of day, for logging something after the fact. */
+export async function setWorkoutDay(db: Db, id: number, day: Day) {
+  const w = await db.getFirstAsync<{ started_at: number }>('SELECT started_at FROM workouts WHERE id = ?', [id]);
+  if (!w) return;
+  const was = new Date(w.started_at), at = fromDay(day);
+  at.setHours(was.getHours(), was.getMinutes(), was.getSeconds(), was.getMilliseconds());
+  await db.runAsync('UPDATE workouts SET day = ?, started_at = ? WHERE id = ?', [day, at.getTime(), id]);
+}
+
+/**
+ * Keeps completed sets only. Returns false, and discards the workout, if there were none.
+ * An untimed workout ends when it started, so its length reads as unknown, not as the time spent typing.
+ */
+export async function finishWorkout(db: Db, id: number, now = Date.now(), timed = true): Promise<boolean> {
   let kept = false;
   await db.withTransactionAsync(async () => {
     await db.runAsync('DELETE FROM sets WHERE done = 0 AND workout_exercise_id IN (SELECT id FROM workout_exercises WHERE workout_id = ?)', [id]);
@@ -273,7 +285,7 @@ export async function finishWorkout(db: Db, id: number, now = Date.now()): Promi
       const muscles = await db.getAllAsync<{ muscle: Muscle }>(
         `SELECT e.muscle FROM sets s JOIN workout_exercises we ON we.id = s.workout_exercise_id JOIN exercises e ON e.id = we.exercise_id
          WHERE we.workout_id = ? ORDER BY we.position, s.position`, [id]);
-      await db.runAsync('UPDATE workouts SET ended_at = ?, name = CASE WHEN name = ? THEN ? ELSE name END WHERE id = ?', [now, UNNAMED, nameForMuscles(muscles.map((m) => m.muscle)), id]);
+      await db.runAsync('UPDATE workouts SET ended_at = CASE WHEN ? THEN ? ELSE started_at END, name = CASE WHEN name = ? THEN ? ELSE name END WHERE id = ?', [timed ? 1 : 0, now, UNNAMED, nameForMuscles(muscles.map((m) => m.muscle)), id]);
     }
     else await db.runAsync('DELETE FROM workouts WHERE id = ?', [id]);
   });

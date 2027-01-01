@@ -76,7 +76,7 @@ function Training({ weeks }: { weeks: number }) {
       </Section>
       <Section title="History">
         {data.workouts.slice(0, limit).map((w) => (
-          <Row key={w.id} title={w.name} detail={`${relativeDay(w.day, today)}, ${formatDuration((w.endedAt - w.startedAt) / 1000)}, ${plural(w.sets, 'set')}${w.volumeKg ? `, ${formatCount(fromKg(w.volumeKg, unit))} ${unit} lifted` : ''}`}
+          <Row key={w.id} title={w.name} detail={`${relativeDay(w.day, today)}${w.endedAt > w.startedAt ? `, ${formatDuration((w.endedAt - w.startedAt) / 1000)}` : ''}, ${plural(w.sets, 'set')}${w.volumeKg ? `, ${formatCount(fromKg(w.volumeKg, unit))} ${unit} lifted` : ''}`}
             onPress={() => router.push({ pathname: '/workout/[id]', params: { id: w.id } })} />
         ))}
         {data.workouts.length > limit ? <TextButton label="Show more" onPress={() => setLimit(limit + 20)} /> : null}

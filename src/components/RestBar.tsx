@@ -1,11 +1,10 @@
 import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, Vibration, View } from 'react-native';
+import type { Rest } from '../db/settings';
 import { formatDuration } from '../domain/units';
 import { useTheme } from '../theme';
 import { T } from './ui';
-
-export type Rest = { endsAt: number; next: string };
 
 /** Counts from the clock rather than by ticks, so it stays right after the app was in the background. */
 export function RestBar({ rest, onAdd, onSkip }: { rest: Rest; onAdd: (seconds: number) => void; onSkip: () => void }) {
@@ -33,7 +32,7 @@ export function RestBar({ rest, onAdd, onSkip }: { rest: Rest; onAdd: (seconds: 
         <T v="small" tone="onBarSoft" numberOfLines={1} maxFontSizeMultiplier={1.1}>{over ? rest.next : 'rest left'}</T>
       </View>
       {button('+30 s', () => onAdd(30), false)}
-      {button(over ? 'Done' : 'Skip', onSkip, true)}
+      {button(over ? 'OK' : 'Skip', onSkip, true)}
     </View>
   );
 }

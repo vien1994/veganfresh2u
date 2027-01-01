@@ -52,6 +52,7 @@ Rest alerts with the screen off need a real build. In Expo Go the timer only run
 - **History is frozen.** Each log entry copies its nutrients, so correcting a food never changes past days.
 - **Progression** is double progression: reach the top of the rep range on every set, then add weight. Three stalled sessions drop the weight 10%. See `planNext` in `src/domain/training.ts`.
 - **A workout is a list you can change.** Start from picked exercises, a past workout, a saved one or nothing; programs only add saved workouts.
+- **Three ways to log,** in `src/components/workout`: Timer, Just log and Targets. All write the same sets. Only Targets may suggest reps or count planned sets; the other two record what happened.
 - **Colours live in `src/theme.ts`,** with separate light and dark palettes. Anything drawn on a card sits inside `OnCard`, so quiet controls pick a fill that shows.
 - **Barcode order:** saved foods, Open Food Facts, USDA branded foods, then create from the label.
 

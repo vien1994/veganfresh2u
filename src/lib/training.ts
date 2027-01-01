@@ -35,6 +35,18 @@ export function describeSet(s: SetValues, kind: ExerciseKind, unit: WeightUnit):
   return `${formatWeight(s.weightKg ?? 0, unit)} × ${s.reps ?? 0}`;
 }
 
+/** Several sets on one line, naming a weight once: "130 × 9, 8, 7, 120 × 10". */
+export function describeSets(sets: SetValues[], kind: ExerciseKind, unit: WeightUnit): string {
+  return sets.map((s, i) => {
+    const same = i > 0 && kind !== 'time' && kind !== 'cardio' && (s.weightKg ?? 0) > 0 && sets[i - 1]!.weightKg === s.weightKg;
+    return same ? String(s.reps ?? 0) : describeSet(s, kind, unit);
+  }).join(', ');
+}
+
+/** A set with how long it took, when that was timed. */
+export const describeTimed = (s: SetValues, kind: ExerciseKind, unit: WeightUnit) =>
+  `${describeSet(s, kind, unit)}${s.seconds && (kind === 'weight' || kind === 'bodyweight') ? ` in ${formatDuration(s.seconds)}` : ''}`;
+
 export const slotSummary = (s: { sets: number; repMin: number; repMax: number; kind: ExerciseKind }) =>
   s.kind === 'cardio' ? `${s.repMin}–${s.repMax} min`
   : `${s.sets} × ${s.repMin === s.repMax ? s.repMin : `${s.repMin}–${s.repMax}`}${s.kind === 'time' ? ' s' : ''}`;

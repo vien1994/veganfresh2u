@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { exportBackup, importBackup } from '../src/db/backup';
 import { PROGRAMS } from '../src/db/exercises';
 import * as foods from '../src/db/foods';
-import { loadSettings, saveSettings, setBodyWeight, bodyWeights } from '../src/db/settings';
+import { loadSettings, saveSettings, setBodyWeight, bodyWeights, loadClock, saveClock } from '../src/db/settings';
 import * as w from '../src/db/workouts';
 import type { Db } from '../src/db/types';
 import { freshDb, usdaDb } from './nodeDb';
@@ -234,6 +234,50 @@ describe('workouts you build yourself', () => {
     expect((await w.slotsFor(db, await find('Bench press')))[0]).toMatchObject({ sets: 2, restSeconds: 200 });
     const last = await w.lastTimes(db);
     expect([...last.values()].map((l) => l.sets.length)).toEqual([2, 1]);
+  });
+});
+
+describe('logging styles', () => {
+  const T0 = new Date(2026, 11, 20, 18, 30).getTime();
+  async function log(at: number, v: { weightKg: number; reps: number; seconds: number | null }, timed: boolean) {
+    const bench = (await w.listExercises(db)).find((e) => e.name === 'Bench press')!;
+    const id = await w.startWorkout(db, { id: null, name: null, slots: await w.slotsFor(db, [bench]) }, at);
+    await w.logSet(db, (await w.getWorkout(db, id))!.exercises[0]!.id, { ...v, meters: null, warmup: false });
+    return { id, bench, finish: () => w.finishWorkout(db, id, at + 3_000_000, timed) };
+  }
+  it('asks for a style until one is picked', async () => {
+    expect((await loadSettings(db)).logStyle).toBeNull();
+    await saveSettings(db, { logStyle: 'timer' });
+    expect((await loadSettings(db)).logStyle).toBe('timer');
+  });
+  it('keeps how long a set took without mistaking it for a hold', async () => {
+    const { id, bench, finish } = await log(T0, { weightKg: 60, reps: 9, seconds: 42 }, true);
+    await finish();
+    const workout = (await w.getWorkout(db, id))!;
+    expect(workout.exercises[0]!.sets).toHaveLength(1);
+    expect(workout.exercises[0]!.sets[0]).toMatchObject({ reps: 9, seconds: 42 });
+    expect(workout.endedAt! - workout.startedAt).toBe(3_000_000);
+    const before = w.recordsFrom(await w.exerciseSessions(db, bench.id));
+    expect(w.newRecord('weight', { weightKg: 60, reps: 9, seconds: 90, meters: null }, before)).toBeNull();
+  });
+  it('logs a past day, with no length when nothing was timed', async () => {
+    const { id, finish } = await log(T0, { weightKg: 60, reps: 9, seconds: null }, false);
+    await w.setWorkoutDay(db, id, '2026-12-15');
+    await finish();
+    const workout = (await w.getWorkout(db, id))!;
+    expect(workout.day).toBe('2026-12-15');
+    expect(workout.startedAt).toBe(new Date(2026, 11, 15, 18, 30).getTime());
+    expect(workout.endedAt).toBe(workout.startedAt);
+  });
+  it('remembers a running set, for its own workout only, and out of backups', async () => {
+    const set = { exercise: 3, startedAt: T0, stoppedAt: null, warmup: false, weightKg: 60 };
+    await saveClock(db, { workoutId: 7, set, rest: null });
+    expect((await loadClock(db, 7)).set).toEqual(set);
+    expect((await loadClock(db, 8)).set).toBeNull();
+    expect(await loadSettings(db)).not.toHaveProperty('clock');
+    expect(await exportBackup(db)).not.toContain('startedAt');
+    await saveClock(db, { workoutId: 7, set: null, rest: null });
+    expect((await loadClock(db, 7)).set).toBeNull();
   });
 });
 
