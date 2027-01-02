@@ -24,7 +24,7 @@ export function useExerciseSheets(log: ReturnType<typeof useDayLog>, timer: bool
   };
   const menu = (x: WorkoutExercise) => ask({
     title: x.exercise.name, actions: [
-      { label: 'History and goal', icon: 'chart-line', run: () => router.push({ pathname: '/exercise/[id]', params: { id: x.exercise.id } }) },
+      { label: 'History', icon: 'chart-line', run: () => router.push({ pathname: '/exercise/[id]', params: { id: x.exercise.id } }) },
       ...(timer ? [{ label: 'Rest time', icon: 'timer-outline' as const, run: () => setResting({ x, seconds: x.restSeconds }) }] : []),
       { label: 'Remove', icon: 'trash-can-outline', danger: true, run: () => remove(x) },
     ],

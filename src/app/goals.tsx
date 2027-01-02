@@ -69,7 +69,7 @@ function Form({ settings, update, done, openBody, openPlan }: Pick<ReturnType<ty
         ) : null}
       </Section>
       <Section>
-        <Row icon="calendar-check-outline" title="Workout schedule and goals" detail={settings.schedule ? describeSchedule(settings.schedule) : 'Not set yet'} onPress={openPlan} />
+        <Row icon="calendar-check-outline" title="Workout schedule" detail={settings.schedule ? describeSchedule(settings.schedule) : 'Not set yet'} onPress={openPlan} />
       </Section>
       <Section title="Body weight">
         <Field label="Target (optional)" value={weight} onChangeText={setWeight} keyboardType="decimal-pad" suffix={unit} error={checked && bad(weight) ? 'Enter a number, or leave it empty.' : null} />

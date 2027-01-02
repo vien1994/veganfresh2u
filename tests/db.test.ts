@@ -196,17 +196,6 @@ describe('history and goals', () => {
     await w.removeFromDay(db, '2026-12-08', (await find('Dip'))[0]!.id);
     expect(await w.setsPerMuscle(db, '2026-12-01', '2026-12-31')).toEqual([{ muscle: 'Quads', sets: 5 }]);
   });
-  it('tracks an exercise goal', async () => {
-    const [squat] = await find('Back squat');
-    await log('2026-12-01', 'Back squat', [[100, 5]]);
-    await w.setExerciseGoal(db, squat!.id, { weightKg: 140, reps: 1 });
-    const e = (await w.getExercise(db, squat!.id))!;
-    const g = w.goalProgress(e, await w.exerciseSessions(db, squat!.id))!;
-    expect(g.reached).toBe(false);
-    expect(g.fraction).toBeCloseTo(100 / 140, 3);
-    await log('2026-12-02', 'Back squat', [[140, 1]]);
-    expect(w.goalProgress(e, await w.exerciseSessions(db, squat!.id))).toEqual({ fraction: 1, reached: true, best: 140 });
-  });
 });
 
 describe('updating from a version with open workouts', () => {
@@ -245,13 +234,6 @@ describe('workout schedule', () => {
     await saveSettings(db, { schedule: null });
     expect((await loadSettings(db)).schedule).toBeNull();
     expect(await loadSettings(db)).not.toHaveProperty('workoutsPerWeek');
-  });
-  it('lists exercises with goals', async () => {
-    const [bench, plank] = await find('Bench press', 'Plank');
-    await w.setExerciseGoal(db, bench!.id, { weightKg: 100, reps: 5 });
-    await w.setExerciseGoal(db, plank!.id, { weightKg: null, reps: 90 });
-    await log('2026-12-01', 'Bench press', [[80, 6], [90, 3]]);
-    expect((await w.liftGoals(db)).map((g) => [g.e.name, g.best, g.fraction])).toEqual([['Bench press', 80, 0.8], ['Plank', 0, 0]]);
   });
 });
 

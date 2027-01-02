@@ -5,7 +5,6 @@ import type { Db } from './types';
 
 export type Exercise = {
   id: number; name: string; muscle: Muscle; equipment: Equipment; kind: ExerciseKind; custom: number;
-  goal_weight_kg: number | null; goal_reps: number | null;
 };
 
 export const listExercises = (db: Db) => db.getAllAsync<Exercise>('SELECT * FROM exercises ORDER BY name COLLATE NOCASE', []);
@@ -15,10 +14,6 @@ export const getExercise = (db: Db, id: number) => db.getFirstAsync<Exercise>('S
 export async function addExercise(db: Db, e: { name: string; muscle: Muscle; equipment: Equipment; kind: ExerciseKind }): Promise<number | null> {
   const r = await db.runAsync('INSERT OR IGNORE INTO exercises(name, muscle, equipment, kind, custom) VALUES(?,?,?,?,1)', [e.name.trim(), e.muscle, e.equipment, e.kind]);
   return r.changes ? r.lastInsertRowId : null;
-}
-
-export async function setExerciseGoal(db: Db, id: number, goal: { weightKg: number | null; reps: number } | null) {
-  await db.runAsync('UPDATE exercises SET goal_weight_kg = ?, goal_reps = ? WHERE id = ?', [goal?.weightKg ?? null, goal?.reps ?? null, id]);
 }
 
 export type Slot = { exerciseId: number; name: string; kind: ExerciseKind; restSeconds: number };
@@ -330,23 +325,4 @@ export async function newBests(db: Db, since: Day): Promise<number> {
     return sessions.some((s) => s.day >= since && s.sets.some((x) => newRecord(e.kind, x, before)));
   }));
   return beaten.filter(Boolean).length;
-}
-
-/** Every exercise with a goal, and how far along it is. */
-export async function liftGoals(db: Db) {
-  const withGoals = (await listExercises(db)).filter((e) => e.goal_reps != null);
-  return Promise.all(withGoals.map(async (e) => ({ e, ...goalProgress(e, await exerciseSessions(db, e.id))! })));
-}
-
-/** 0 to 1 progress to a goal. For a weight, by the heaviest already lifted for at least that many reps. */
-export function goalProgress(e: Exercise, sessions: Session[]): { fraction: number; reached: boolean; /** Kilograms for a weight goal, else reps or seconds. */ best: number } | null {
-  if (e.goal_reps == null) return null;
-  const sets = sessions.flatMap((s) => s.sets);
-  if (e.goal_weight_kg == null) {
-    const best = Math.max(0, ...sets.map((s) => (e.kind === 'time' ? s.seconds : s.reps) ?? 0));
-    return { fraction: Math.min(1, best / e.goal_reps), reached: best >= e.goal_reps, best };
-  }
-  const bestKg = Math.max(0, ...sets.filter((s) => (s.reps ?? 0) >= e.goal_reps!).map((s) => s.weightKg ?? 0));
-  const reached = bestKg >= e.goal_weight_kg - 1e-6;
-  return { fraction: reached ? 1 : Math.min(0.99, bestKg / e.goal_weight_kg), reached, best: bestKg };
 }
