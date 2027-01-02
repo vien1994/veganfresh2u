@@ -44,18 +44,3 @@ export function describeChange(from: SetValues, to: SetValues, unit: WeightUnit)
 
 export const describeLast = (last: LastTime | undefined, kind: ExerciseKind, unit: WeightUnit) =>
   (last ? `${describeBest(last.sets, kind, unit)}, ${relativeDay(last.day)}` : 'Not tried yet');
-
-type Goal = { kind: ExerciseKind; goal_weight_kg: number | null; goal_reps: number | null };
-
-/** What a goal counts: "1 rep", "90 seconds". */
-export const countOf = (n: number, kind: ExerciseKind) => `${n} ${kind === 'time' ? 'second' : 'rep'}${n === 1 ? '' : 's'}`;
-
-export function describeGoal(e: Goal, unit: WeightUnit): string {
-  if (e.goal_reps == null) return '';
-  const count = countOf(e.goal_reps, e.kind);
-  return e.goal_weight_kg != null ? `${formatWeight(e.goal_weight_kg, unit)} ${unit} for ${count}` : count;
-}
-
-/** "135 / 225 lb for 1 rep" */
-export const describeGoalProgress = (e: Goal, best: number, unit: WeightUnit) =>
-  `${e.goal_weight_kg != null ? formatWeight(best, unit) : best} / ${describeGoal(e, unit)}`;

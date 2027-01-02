@@ -19,7 +19,7 @@ export type Settings = {
   schedule: Schedule | null;
   /** False only on a new install, which then starts with the setup questions. */
   setupDone: boolean;
-  /** Home still offers to set up a schedule and goals. */
+  /** Home still offers to set up a schedule. */
   planPrompt: boolean;
   goalWeightKg: number | null;
   usdaKey: string;

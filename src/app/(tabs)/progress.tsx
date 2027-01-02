@@ -7,7 +7,7 @@ import { Button, Card, Choices, IconButton, Loading, Row, Screen, Section, T, Te
 import { WeighIn } from '../../components/WeighIn';
 import { entriesBetween } from '../../db/foods';
 import { bodyWeights, deleteBodyWeight, setBodyWeight } from '../../db/settings';
-import { exerciseSessions, goalProgress, setsPerMuscle, trainedExercises, workoutsBetween } from '../../db/workouts';
+import { exerciseSessions, setsPerMuscle, trainedExercises, workoutsBetween } from '../../db/workouts';
 import { addDays, dayRange, daysBetween, longDate, relativeDay, relativeDayInline, shortDate, weekStart } from '../../domain/dates';
 import { sumNutrients } from '../../domain/nutrients';
 import { perWeek } from '../../domain/schedule';
@@ -52,7 +52,7 @@ function Training({ weeks }: { weeks: number }) {
       const sessions = await exerciseSessions(db, e.id);
       const inRange = sessions.filter((s) => s.day >= start);
       const now = topSet(inRange[0]?.sets ?? []), then = topSet(inRange[inRange.length - 1]?.sets ?? []);
-      return { e, goal: goalProgress(e, sessions), now: now?.weightKg ? now : null, change: now && then && inRange.length > 1 ? describeChange(then, now, unit).text.toLowerCase() : null };
+      return { e, now: now?.weightKg ? now : null, change: now && then && inRange.length > 1 ? describeChange(then, now, unit).text.toLowerCase() : null };
     }));
     return { workouts: await workoutsBetween(db, start, today), muscles: await setsPerMuscle(db, addDays(today, -6), today), rows };
   }, [db, start, today, unit]);
@@ -71,10 +71,9 @@ function Training({ weeks }: { weeks: number }) {
         describe={`Workouts per week for ${weeks} weeks. ${data.workouts.length} in total${goal ? `, goal of ${goal} met in ${hit} weeks` : ''}.`} /></Card>
       {data.muscles.length ? <Section title="Sets per muscle, last 7 days"><RankedBars data={data.muscles.map((m) => ({ name: m.muscle, value: m.sets }))} /></Section> : null}
       <Section title="Exercises">
-        {data.rows.map(({ e, goal: lift, now, change }) => (
+        {data.rows.map(({ e, now, change }) => (
           <Row key={e.id} title={e.name} onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: e.id } })}
-            detail={[now ? `${describeBest([now], 'weight', unit)}${change ? `, ${change}` : ''}` : plural(e.sessions, 'session'),
-              lift ? (lift.reached ? 'goal reached' : `${Math.round(lift.fraction * 100)}% to goal`) : null].filter(Boolean).join(', ')} />
+            detail={now ? `${describeBest([now], 'weight', unit)}${change ? `, ${change}` : ''}` : plural(e.sessions, 'session')} />
         ))}
       </Section>
     </>

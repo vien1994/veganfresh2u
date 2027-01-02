@@ -50,7 +50,7 @@ Rest alerts with the screen off need a real build. In Expo Go the timer only run
 - **Setup runs once, on a new install.** `setupDone` stays false until the questions are answered or skipped; any earlier data counts as done. Setup and Body info share `useBodyForm` and `goalForm`, so they always agree.
 - **Calorie goals** use the National Academies' 2023 energy equations (`energyNeed`), tested against their published tables. Speeds that would go under 1,200 or 1,500 calories are never offered, nor is losing weight when already underweight.
 - **Calories and macros have no default.** `settings.targets` holds what the user set. `goals` from `useData` adds recommended amounts for vitamins, minerals, fiber and limits only, from their body info or the FDA Daily Values. Weight lives only in the weigh-ins. Goals never move by themselves.
-- **No goal appears until someone sets it.** `settings.schedule` is null until chosen on Schedule and goals, and Home offers to set it up.
+- **No workout goal appears until someone sets it.** `settings.schedule` is null until chosen on Workout schedule, and Home offers to set it up. There are no goals for single lifts: `goal_weight_kg` and `goal_reps` on `exercises` are left from 1.7 and unused, kept so older backups still restore.
 - **Writes go through `inOrder`.** One connection is shared, so overlapping transactions would fail.
 - **Home only shows.** Logging belongs to Food, Workouts and Timer. Reps are never filled in.
 - **Colours live in `src/theme.ts`,** with separate light and dark palettes. Anything drawn on a card sits inside `OnCard`, so quiet controls pick a fill that shows.

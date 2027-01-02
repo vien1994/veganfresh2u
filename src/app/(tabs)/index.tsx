@@ -5,10 +5,10 @@ import Svg, { Path } from 'react-native-svg';
 import { DayCard, MicroCard } from '../../components/nutrition';
 import { useOverlays } from '../../components/overlays';
 import { WeekDays } from '../../components/WeekDays';
-import { Button, Card, Icon, IconButton, Meter, Screen, T, TextButton } from '../../components/ui';
+import { Button, Card, Icon, IconButton, Screen, T, TextButton } from '../../components/ui';
 import { entriesBetween } from '../../db/foods';
 import { bodyWeights, latestBodyWeight } from '../../db/settings';
-import { exerciseSessions, liftGoals, newBests, trainedExercises, workoutsBetween } from '../../db/workouts';
+import { exerciseSessions, newBests, trainedExercises, workoutsBetween } from '../../db/workouts';
 import { addDays, longDate, relativeDayInline, shortDate, weekStart } from '../../domain/dates';
 import { sumNutrients } from '../../domain/nutrients';
 import { nextDay, perWeek } from '../../domain/schedule';
@@ -16,7 +16,7 @@ import { topSet } from '../../domain/training';
 import { formatWeight, fromKg } from '../../domain/units';
 import { useData } from '../../lib/data';
 import { useLive } from '../../lib/live';
-import { describeBest, describeChange, describeGoalProgress } from '../../lib/training';
+import { describeBest, describeChange } from '../../lib/training';
 import { useToday } from '../../lib/useToday';
 import { useTheme } from '../../theme';
 
@@ -39,7 +39,7 @@ export default function Home() {
       return { e, tops };
     }));
     return {
-      week: recent.filter((w) => w.day >= weekStart(day)), bests: await newBests(db, weekStart(day)), goals: await liftGoals(db), last: recent[0] ?? null,
+      week: recent.filter((w) => w.day >= weekStart(day)), bests: await newBests(db, weekStart(day)), last: recent[0] ?? null,
       // The lifts trained most often say more than whichever came last.
       lifts: lifts.filter((l) => l.tops.length > 1).sort((a, b) => b.tops.length - a.tops.length).slice(0, 4),
     };
@@ -66,8 +66,8 @@ export default function Home() {
 
       {!schedule && settings.planPrompt ? (
         <Card style={{ gap: 6, paddingBottom: 10 }}>
-          <T v="heading" accessibilityRole="header">Set your workout schedule and goals</T>
-          <T tone="soft">Pick the days you want to train and the weights you’re aiming for. Your progress shows up here.</T>
+          <T v="heading" accessibilityRole="header">Set your workout schedule</T>
+          <T tone="soft">Pick the days you want to train, and your week shows up here.</T>
           <Button icon="calendar-check-outline" label="Set it up" onPress={() => router.push('/plan')} style={{ marginTop: 10 }} />
           <TextButton label="Not now" onPress={() => { void update({ planPrompt: false }); toast('It’s in Settings when you want it'); }} style={{ alignSelf: 'center', paddingHorizontal: 20 }} />
         </Card>
@@ -95,19 +95,6 @@ export default function Home() {
           </View>
         </Stat>
       </Card>
-
-      {training?.goals.length ? (
-        <Card style={{ gap: 14 }}>
-          <T v="heading" accessibilityRole="header">Lift goals</T>
-          {training.goals.slice(0, 4).map(({ e, fraction, reached, best }) => (
-            <Stat key={e.id} label={`${e.name}, ${describeGoalProgress(e, best, unit)}${reached ? ', reached' : ''}`} onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: e.id } })}>
-              <T v="smallStrong">{e.name}</T>
-              <Meter fraction={fraction} color={reached ? t.good : t.accent} style={{ marginTop: 5, marginBottom: 4 }} />
-              <T v="small" tone={reached ? 'good' : 'soft'}>{describeGoalProgress(e, best, unit)}{reached ? ', reached' : ''}</T>
-            </Stat>
-          ))}
-        </Card>
-      ) : null}
 
       {training?.lifts.length ? (
         <Card style={{ paddingVertical: 12 }}>

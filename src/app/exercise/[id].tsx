@@ -1,16 +1,14 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
-import { GoalSheet } from '../../components/GoalSheet';
 import { LineChart, type LinePoint } from '../../components/charts';
-import { Button, Card, Loading, Meter, Row, Screen, Section, T } from '../../components/ui';
-import { exerciseSessions, getExercise, goalProgress, recordsFrom, type Session } from '../../db/workouts';
+import { Button, Card, Loading, Row, Screen, Section, T } from '../../components/ui';
+import { exerciseSessions, getExercise, recordsFrom, type Session } from '../../db/workouts';
 import { daysBetween, longDate, shortDate } from '../../domain/dates';
 import { topSet, type ExerciseKind } from '../../domain/training';
 import { formatDuration, formatWeight, fromKg, type WeightUnit } from '../../domain/units';
 import { useData } from '../../lib/data';
 import { useLive } from '../../lib/live';
-import { describeExercise, describeSet, distanceUnit, formatDistance, countOf, describeGoal } from '../../lib/training';
+import { describeExercise, describeSet, distanceUnit, formatDistance } from '../../lib/training';
 
 /** The one number that shows progress for this kind of exercise. */
 function measure(kind: ExerciseKind, s: Session, loaded: boolean, unit: WeightUnit): number | null {
@@ -27,7 +25,6 @@ export default function ExerciseDetail() {
   const { db, settings: { unit } } = useData();
   const params = useLocalSearchParams<{ id: string }>();
   const id = Number(params.id);
-  const [editing, setEditing] = useState(false);
   const [limit, setLimit] = useState(10);
   const data = useLive(async () => ({ exercise: await getExercise(db, id), sessions: await exerciseSessions(db, id) }), [db, id]);
   if (!data) return <Screen back title=""><Loading /></Screen>;
@@ -51,8 +48,6 @@ export default function ExerciseDetail() {
   if (e.kind === 'cardio' && r.longestSeconds) records.push(['Longest session', formatDuration(r.longestSeconds)]);
   if (r.farthestMeters) records.push(['Farthest', `${formatDistance(r.farthestMeters, unit)} ${distanceUnit(unit)}`]);
 
-  const goal = goalProgress(e, sessions);
-  const goalReps = countOf(e.goal_reps ?? 0, e.kind);
   const lastPoint = points[points.length - 1];
   const change = points.length > 1 ? lastPoint!.value - points[0]!.value : 0;
   const what = byWeight ? 'heaviest set' : e.kind === 'cardio' ? '' : e.kind === 'time' ? 'best hold' : 'best set';
@@ -69,18 +64,6 @@ export default function ExerciseDetail() {
         </Card>
       ) : <T tone="soft" style={{ paddingVertical: 24 }}>No sets logged yet. Your progress shows up here after your first workout with it.</T>}
 
-      {e.kind !== 'cardio' ? (
-        <Section title="Goal" action={goal ? undefined : null}>
-          {goal ? (
-            <View style={{ gap: 8 }}>
-              <T v="strong">{describeGoal(e, unit)}</T>
-              <Meter fraction={goal.fraction} />
-              <T tone={goal.reached ? 'good' : 'soft'}>{goal.reached ? 'Reached' : `${Math.round(goal.fraction * 100)}% there${e.goal_weight_kg == null ? '' : goal.best ? `. Heaviest for ${goalReps} or more: ${formatWeight(goal.best, unit)} ${unit}` : `. No set of ${goalReps} or more yet`}`}</T>
-            </View>
-          ) : null}
-          <Button kind="secondary" label={goal ? 'Change goal' : 'Set a goal'} onPress={() => setEditing(true)} style={{ marginTop: goal ? 12 : 0 }} />
-        </Section>
-      ) : null}
       {records.length ? <Section title="Records">{records.map(([k, v]) => <Row key={k} title={k} value={v} />)}</Section> : null}
       {sessions.length ? (
         <Section title="History">
@@ -88,7 +71,6 @@ export default function ExerciseDetail() {
           {sessions.length > limit ? <Button kind="secondary" label="Show more" onPress={() => setLimit(limit + 20)} style={{ marginTop: 12 }} /> : null}
         </Section>
       ) : null}
-      {editing ? <GoalSheet exercise={e} onClose={() => setEditing(false)} /> : null}
     </Screen>
   );
 }
