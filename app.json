@@ -2,7 +2,7 @@
   "expo": {
     "name": "Tare",
     "slug": "tare",
-    "version": "1.8.0",
+    "version": "1.9.0",
     "orientation": "portrait",
     "scheme": "tare",
     "icon": "./assets/icon.png",
@@ -13,7 +13,7 @@
     ],
     "android": {
       "package": "app.tare.tracker",
-      "versionCode": 13,
+      "versionCode": 14,
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",
         "monochromeImage": "./assets/android-icon-monochrome.png",
@@ -23,7 +23,12 @@
         "android.permission.CAMERA",
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.VIBRATE",
-        "android.permission.SCHEDULE_EXACT_ALARM"
+        "android.permission.SCHEDULE_EXACT_ALARM",
+        "android.permission.health.READ_STEPS",
+        "android.permission.health.READ_WEIGHT",
+        "android.permission.health.READ_EXERCISE",
+        "android.permission.health.READ_HEART_RATE",
+        "android.permission.health.READ_SLEEP"
       ],
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
@@ -64,6 +69,15 @@
           "dark": {
             "image": "./assets/splash-icon-dark.png",
             "backgroundColor": "#0E1721"
+          }
+        }
+      ],
+      "react-native-health-connect",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 26
           }
         }
       ]

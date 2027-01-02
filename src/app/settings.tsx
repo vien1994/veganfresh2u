@@ -10,6 +10,7 @@ import { Button, Choices, Field, Row, Screen, Section, T, TextButton } from '../
 import { APP_VERSION } from '../config';
 import { exportBackup, importBackup } from '../db/backup';
 import { today } from '../domain/dates';
+import { HEALTH_KINDS, HEALTH_NAMES } from '../domain/health';
 import { describeSchedule } from '../domain/schedule';
 import { useData } from '../lib/data';
 
@@ -62,6 +63,9 @@ export default function Settings() {
         {settings.body ? <Row icon="human-male-height" title="Body info" detail={settings.fromBody ? 'Your goals are worked out from this' : 'Age, height, weight, activity and goal'} onPress={() => router.push('/body')} /> : null}
         <Row icon="target" title="Food and weight goals" detail="Calories, macros, vitamins, minerals and body weight" onPress={() => router.push('/goals')} />
         <Row icon="calendar-check-outline" title="Workout schedule" detail={settings.schedule ? describeSchedule(settings.schedule) : 'Not set yet'} onPress={() => router.push('/plan')} />
+      </Section>
+      <Section>
+        <Row icon="watch-variant" title="Phone, watch and scale" detail={HEALTH_KINDS.some((k) => settings.devices[k]) ? `On for ${HEALTH_KINDS.filter((k) => settings.devices[k]).map((k) => HEALTH_NAMES[k].toLowerCase()).join(', ')}` : 'Bring in steps, weight and more. All off.'} onPress={() => router.push('/devices')} />
       </Section>
       <Section title="Units">
         <Choices label="Units" value={settings.unit} onChange={(unit) => void update({ unit })} options={[{ key: 'lb', label: 'Pounds, miles' }, { key: 'kg', label: 'Kilograms, km' }]} />

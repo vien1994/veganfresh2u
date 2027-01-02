@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import { BarChart, LineChart, RankedBars } from '../../components/charts';
 import { useOverlays } from '../../components/overlays';
 import { Button, Card, Choices, IconButton, Loading, Row, Screen, Section, T, TextButton } from '../../components/ui';
+import { Activity } from '../../components/Activity';
 import { WeighIn } from '../../components/WeighIn';
 import { entriesBetween } from '../../db/foods';
 import { bodyWeights, deleteBodyWeight, setBodyWeight } from '../../db/settings';
@@ -18,7 +19,7 @@ import { dataChanged, useLive } from '../../lib/live';
 import { describeBest, describeChange } from '../../lib/training';
 import { useToday } from '../../lib/useToday';
 
-type Tab = 'training' | 'nutrition' | 'body';
+type Tab = 'training' | 'nutrition' | 'body' | 'activity';
 const RANGES = [{ key: 4, label: '4 weeks' }, { key: 12, label: '12 weeks' }, { key: 52, label: '1 year' }];
 
 export default function Progress() {
@@ -26,14 +27,16 @@ export default function Progress() {
   const [tab, setTab] = useState<Tab>(params.tab ?? 'training');
   useEffect(() => { if (params.tab) setTab(params.tab); }, [params.tab, params.at]);
   const [weeks, setWeeks] = useState(12);
+  const { settings: { devices } } = useData();
+  const activity = !!(devices.steps || devices.sleep);
   return (
     <Screen tab title="Progress" headerBelow={(
       <View style={{ paddingHorizontal: 16 }}>
-        <Choices label="View" value={tab} onChange={setTab} options={[{ key: 'training', label: 'Training' }, { key: 'nutrition', label: 'Nutrition' }, { key: 'body', label: 'Body weight' }]} />
+        <Choices label="View" value={tab} onChange={setTab} options={[{ key: 'training', label: 'Training' }, { key: 'nutrition', label: 'Nutrition' }, { key: 'body', label: 'Body weight' }, ...(activity ? [{ key: 'activity' as const, label: devices.steps && devices.sleep ? 'Steps and sleep' : devices.steps ? 'Steps' : 'Sleep' }] : [])]} />
       </View>
     )}>
       <View style={{ marginBottom: -4 }}><Choices label="Period" value={weeks} onChange={setWeeks} options={RANGES} /></View>
-      {tab === 'training' ? <Training weeks={weeks} /> : tab === 'nutrition' ? <Nutrition weeks={weeks} /> : <Body weeks={weeks} />}
+      {tab === 'training' ? <Training weeks={weeks} /> : tab === 'nutrition' ? <Nutrition weeks={weeks} /> : tab === 'activity' && activity ? <Activity weeks={weeks} /> : <Body weeks={weeks} />}
     </Screen>
   );
 }

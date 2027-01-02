@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { exportBackup, importBackup } from '../src/db/backup';
 import * as foods from '../src/db/foods';
-import { loadSettings, saveSettings, setBodyWeight, bodyWeights, IDLE, loadPending, loadTimer, savePending, saveTimer } from '../src/db/settings';
+import { loadSettings, saveSettings, setBodyWeight, bodyWeights, IDLE, loadImported, loadPending, loadTimer, saveImported, savePending, saveTimer } from '../src/db/settings';
 import { migrate } from '../src/db/schema';
 import * as w from '../src/db/workouts';
 import type { Db } from '../src/db/types';
@@ -256,6 +256,15 @@ describe('food goals', () => {
   });
 });
 
+describe('devices', () => {
+  it('are all off until turned on, and forget old imports', async () => {
+    expect((await loadSettings(db)).devices).toEqual({});
+    await saveImported(db, { '2026-11-01': 80, '2026-12-20': 81 }, '2026-12-01');
+    expect(await loadImported(db)).toEqual({ '2026-12-20': 81 });
+    expect(await loadSettings(db)).not.toHaveProperty('imported');
+  });
+});
+
 describe('setup', () => {
   it('is only for a new install', async () => {
     expect((await loadSettings(db)).setupDone).toBe(false);
@@ -302,16 +311,17 @@ describe('what is going on right now', () => {
 describe('backup', () => {
   it('round-trips everything except the USDA key', async () => {
     await saveWorkout('Push day', 'Bench press', 'Dip');
-    await saveSettings(db, { unit: 'kg', usdaKey: 'secret' });
+    await saveSettings(db, { unit: 'kg', usdaKey: 'secret', devices: { weight: true } });
+    await saveImported(db, { '2026-12-31': 80 }, '2026-12-01');
     await setBodyWeight(db, '2026-12-31', 80);
     const json = await exportBackup(db);
-    expect(json).not.toContain('secret');
+    expect(json).not.toMatch(/secret|devices|imported/);
     const other = await freshDb();
-    await saveSettings(other, { usdaKey: 'other-key' });
+    await saveSettings(other, { usdaKey: 'other-key', devices: { steps: true } });
     await importBackup(other, json);
     expect(await w.listRoutines(other)).toMatchObject([{ name: 'Push day', slots: [{ name: 'Bench press' }, { name: 'Dip' }] }]);
     expect(await bodyWeights(other, '2026-01-01')).toEqual([{ day: '2026-12-31', kg: 80 }]);
-    expect(await loadSettings(other)).toMatchObject({ unit: 'kg', usdaKey: 'other-key' });
+    expect(await loadSettings(other)).toMatchObject({ unit: 'kg', usdaKey: 'other-key', devices: { steps: true } });
   });
   it('changes nothing when the file is bad', async () => {
     await setBodyWeight(db, '2026-12-31', 80);
