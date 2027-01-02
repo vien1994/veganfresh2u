@@ -29,14 +29,16 @@ export default function Progress() {
   const [weeks, setWeeks] = useState(12);
   const { settings: { devices } } = useData();
   const activity = !!(devices.steps || devices.sleep);
+  // Its tab goes away when both are turned off, even if it was the one showing.
+  const shown = tab === 'activity' && !activity ? 'training' : tab;
   return (
     <Screen tab title="Progress" headerBelow={(
       <View style={{ paddingHorizontal: 16 }}>
-        <Choices label="View" value={tab} onChange={setTab} options={[{ key: 'training', label: 'Training' }, { key: 'nutrition', label: 'Nutrition' }, { key: 'body', label: 'Body weight' }, ...(activity ? [{ key: 'activity' as const, label: devices.steps && devices.sleep ? 'Activity' : devices.steps ? 'Steps' : 'Sleep' }] : [])]} />
+        <Choices label="View" value={shown} onChange={setTab} options={[{ key: 'training', label: 'Training' }, { key: 'nutrition', label: 'Nutrition' }, { key: 'body', label: 'Body weight' }, ...(activity ? [{ key: 'activity' as const, label: devices.steps && devices.sleep ? 'Activity' : devices.steps ? 'Steps' : 'Sleep' }] : [])]} />
       </View>
     )}>
       <View style={{ marginBottom: -4 }}><Choices label="Period" value={weeks} onChange={setWeeks} options={RANGES} /></View>
-      {tab === 'training' ? <Training weeks={weeks} /> : tab === 'nutrition' ? <Nutrition weeks={weeks} /> : tab === 'activity' && activity ? <Activity weeks={weeks} /> : <Body weeks={weeks} />}
+      {shown === 'training' ? <Training weeks={weeks} /> : shown === 'nutrition' ? <Nutrition weeks={weeks} /> : shown === 'activity' ? <Activity weeks={weeks} /> : <Body weeks={weeks} />}
     </Screen>
   );
 }
