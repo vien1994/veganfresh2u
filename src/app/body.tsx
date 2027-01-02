@@ -53,11 +53,11 @@ export default function BodyInfo() {
   };
   const s = body && kg != null ? suggestFor(body, kg, now) : null;
   // Numbers somebody typed are theirs, so replacing them has to be their choice.
-  const typedOwn = settings.goalsSet && !settings.fromBody;
+  const typedOwn = (['kcal', 'protein', 'carbs', 'fat'] as const).some((k) => settings.targets[k] != null) && !settings.fromBody;
   const save = async (useGoals: boolean) => {
     if (!body || !s || kg == null) return;
     if (weight != null && (!latest || Math.abs(latest.kg - kg) > 0.01)) await setBodyWeight(db, now, kg);
-    await update({ body, ...(useGoals ? { targets: { ...settings.targets, ...s.targets }, goalsSet: true, fromBody: true } : {}) });
+    await update({ body, ...(useGoals ? { targets: { ...settings.targets, ...s.targets }, fromBody: true } : {}) });
     toast(useGoals ? 'Goals updated' : 'Body info saved');
     router.back();
   };
@@ -102,7 +102,7 @@ export default function BodyInfo() {
             <T tone="soft">You burn about {formatCount(s.maintenance)} a day.{s.raisedToMinimum ? ' That goal would need fewer calories than is safe without a doctor, so this stops at the usual minimum. Expect to lose more slowly.' : ''}</T>
             <T v="strong" style={{ marginTop: 10 }}>{years != null && years >= 19 ? 'Vitamins, minerals and fiber for your age and sex' : 'Vitamins and minerals use the FDA Daily Values'}</T>
             <T tone="soft">{SAMPLES.map((n) => `${NUTRIENTS[n].label.replace('Dietary fiber', 'Fiber')} ${formatAmount(defaultTarget(n, body, s.targets.kcal, now) ?? 0, NUTRIENTS[n].unit)}`).join(', ')}, and the rest under Goals. Any you typed yourself stay.</T>
-            <T v="small" tone="soft" style={{ marginTop: 10 }}>Calories are an estimate from the Mifflin-St Jeor equation. Check them against your weight trend after 2 to 3 weeks and adjust. Vitamins and minerals are the National Academies’ recommended intakes for healthy adults. If you are pregnant, breastfeeding or have a medical condition, set goals with your doctor.</T>
+            <T v="small" tone="soft" style={{ marginTop: 10 }}>Calories are an estimate from the Mifflin-St Jeor equation, so they can be off for you. Vitamins and minerals are the National Academies’ recommended intakes for healthy adults. If you are pregnant, breastfeeding or have a medical condition, set goals with your doctor.</T>
           </View>
         ) : <T tone="soft" style={{ paddingTop: 12 }}>Fill in sex, age, height and weight to see your goals.</T>}
       </Section>

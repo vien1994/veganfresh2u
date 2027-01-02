@@ -2,8 +2,8 @@ import * as Haptics from 'expo-haptics';
 import { useOverlays } from '../components/overlays';
 import { loadPending, savePending } from '../db/settings';
 import {
-  clearDay, dayLog, exerciseSessions, listExercises, logSet, newRecord, recordsFrom, removeFromDay, removeSet, setTargets, slotsFor, updateSet,
-  type Plan, type Slot, type Targets, type WorkoutExercise, type WorkoutSet,
+  clearDay, dayLog, exerciseSessions, listExercises, logSet, newRecord, recordsFrom, removeFromDay, removeSet, setRest, slotOf, slotsFor, updateSet,
+  type Plan, type WorkoutExercise, type WorkoutSet,
 } from '../db/workouts';
 import type { Day } from '../domain/dates';
 import type { SetValues } from '../domain/training';
@@ -11,11 +11,7 @@ import { useData } from './data';
 import type { Picked } from './handoff';
 import { dataChanged, useLive } from './live';
 import { describeSet } from './training';
-import { planFor, working, type Past } from './workoutPlan';
-
-const slotOf = (x: WorkoutExercise): Slot => ({
-  exerciseId: x.exercise.id, name: x.exercise.name, kind: x.exercise.kind, sets: x.targetSets, repMin: x.repMin, repMax: x.repMax, restSeconds: x.restSeconds,
-});
+import { pastFrom, working, type Past } from './lastTime';
 
 /**
  * One day's training: what was logged, and the exercises lined up with nothing logged yet.
@@ -32,13 +28,13 @@ export function useDayLog(day: Day) {
     const lined = new Set(pending.slots.map((s) => s.exerciseId));
     // Lined-up exercises keep their place once they have sets, so cards never jump while you type.
     const waiting = pending.slots.filter((s) => known.has(s.exerciseId)).map((s): WorkoutExercise => logged.get(s.exerciseId) ?? ({
-      id: -s.exerciseId, exercise: known.get(s.exerciseId)!, targetSets: s.sets, repMin: s.repMin, repMax: s.repMax, restSeconds: s.restSeconds, sets: [],
+      id: -s.exerciseId, exercise: known.get(s.exerciseId)!, restSeconds: s.restSeconds, sets: [],
     }));
     const exercises = [...log.exercises.filter((x) => !lined.has(x.exercise.id)), ...waiting];
     const past = new Map<number, Past>(await Promise.all(exercises.map(async (x) =>
-      [x.exercise.id, planFor(x, await exerciseSessions(db, x.exercise.id, { limit: 200, before: day }), unit)] as const)));
+      [x.exercise.id, pastFrom(await exerciseSessions(db, x.exercise.id, { limit: 200, before: day }))] as const)));
     return { day, name: log.name, exercises, past, pending };
-  }, [db, day, unit]);
+  }, [db, day]);
 
   return {
     // While another day loads, the old one must not take its taps.
@@ -84,13 +80,13 @@ export function useDayLog(day: Day) {
       return async () => { await savePending(db, before); dataChanged(); };
     },
     async clear() { await savePending(db, { day, slots: [], routine: null }); await clearDay(db, day); dataChanged(); },
-    async setTargets(x: WorkoutExercise, t: Targets) {
+    async setRest(x: WorkoutExercise, restSeconds: number) {
       const pending = await loadPending(db, day);
-      await savePending(db, { ...pending, slots: pending.slots.map((s) => (s.exerciseId === x.exercise.id ? { ...s, ...t } : s)) });
-      if (x.sets.length) await setTargets(db, day, x.exercise.id, t);
+      await savePending(db, { ...pending, slots: pending.slots.map((s) => (s.exerciseId === x.exercise.id ? { ...s, restSeconds } : s)) });
+      if (x.sets.length) await setRest(db, day, x.exercise.id, restSeconds);
       dataChanged();
     },
-    asPlan: (): Plan => ({ id: null, name: null, slots: (data?.exercises ?? []).filter((x) => x.sets.length).map((x) => ({ ...slotOf(x), sets: Math.max(1, working(x).length) })) }),
+    asPlan: (): Plan => ({ id: null, name: null, slots: (data?.exercises ?? []).filter((x) => x.sets.length).map(slotOf) }),
   };
 }
 

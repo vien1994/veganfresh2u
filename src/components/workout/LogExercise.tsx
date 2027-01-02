@@ -4,7 +4,7 @@ import type { WorkoutExercise, WorkoutSet } from '../../db/workouts';
 import type { ExerciseKind, SetValues } from '../../domain/training';
 import type { WeightUnit } from '../../domain/units';
 import { distanceUnit } from '../../lib/training';
-import { noteFor, startWeight, suggestedReps, type Past } from '../../lib/workoutPlan';
+import { lastLine, startWeight, type Past } from '../../lib/lastTime';
 import { font, useTheme } from '../../theme';
 import { useSetDraft } from '../SetEntry';
 import { Field, Icon, IconButton, T } from '../ui';
@@ -22,25 +22,24 @@ const columns = (kind: ExerciseKind, unit: WeightUnit): [Key, string][] =>
  * so a whole exercise is: 9, done, 8, done, 7, done.
  */
 export function LogExercise(p: Props) {
-  const { x, past, unit, suggest, open } = p;
+  const { x, past, unit, open } = p;
   return (
-    <ExerciseCard x={x} unit={unit} before={past.records} note={noteFor(x, past, unit, suggest)} good={suggest && past.plan.action === 'add-weight'} onMenu={p.onMenu} onEdit={p.onEdit} onAdd={open ? undefined : p.onOpen}>
+    <ExerciseCard x={x} unit={unit} before={past.records} note={lastLine(x, past, unit)} onMenu={p.onMenu} onEdit={p.onEdit} onAdd={open ? undefined : p.onOpen}>
       {open ? <Entry {...p} /> : null}
     </ExerciseCard>
   );
 }
 
 type Props = {
-  x: WorkoutExercise; past: Past; unit: WeightUnit; suggest: boolean; open: boolean; focus: boolean; onOpen: () => void; onLog: (v: SetValues, warmup: boolean) => void; onProblem: (text: string) => void; onMenu: () => void; onEdit: (s: WorkoutSet) => void;
+  x: WorkoutExercise; past: Past; unit: WeightUnit; open: boolean; focus: boolean; onOpen: () => void; onLog: (v: SetValues, warmup: boolean) => void; onProblem: (text: string) => void; onMenu: () => void; onEdit: (s: WorkoutSet) => void;
 };
 
-function Entry({ x, past, unit, suggest, focus, onLog, onProblem }: Props) {
+function Entry({ x, past, unit, focus, onLog, onProblem }: Props) {
   const t = useTheme();
   const { kind, name } = x.exercise;
-  const entry = useSetDraft({ weightKg: startWeight(x, past, suggest), reps: null, seconds: null, meters: null }, kind, unit);
+  const entry = useSetDraft({ weightKg: startWeight(x, past), reps: null, seconds: null, meters: null }, kind, unit);
   const [warmup, setWarmup] = useState(false);
   const fields = columns(kind, unit);
-  const aim = suggestedReps(x, past, suggest);
   const last = useRef<ComponentRef<typeof TextInput>>(null);
   const add = () => {
     if (entry.problem) { onProblem(entry.problem); return; }
@@ -61,7 +60,7 @@ function Entry({ x, past, unit, suggest, focus, onLog, onProblem }: Props) {
       {fields.map(([k, label], i) => (
         <View key={k} style={{ flex: 1 }}>
           <T v="small" tone="soft" style={{ textAlign: 'center', marginBottom: 4 }} numberOfLines={1}>{label}</T>
-          <Field ref={i === fields.length - 1 ? last : undefined} value={entry.draft[k]} onChangeText={entry.set(k)} selectTextOnFocus autoFocus={focus && i === fields.length - 1} placeholder={kind === 'bodyweight' && k === 'weight' ? '0' : k === 'reps' && aim ? String(aim) : '–'} accessibilityLabel={`${name}, ${label}`}
+          <Field ref={i === fields.length - 1 ? last : undefined} value={entry.draft[k]} onChangeText={entry.set(k)} selectTextOnFocus autoFocus={focus && i === fields.length - 1} placeholder={kind === 'bodyweight' && k === 'weight' ? '0' : '–'} accessibilityLabel={`${name}, ${label}`}
             keyboardType={k === 'reps' || k === 'seconds' ? 'number-pad' : 'decimal-pad'} submitBehavior="submit" blurOnSubmit={false} returnKeyType={i === fields.length - 1 ? 'done' : 'next'}
             onSubmitEditing={() => (i === fields.length - 1 ? add() : last.current?.focus())}
             inputStyle={{ textAlign: 'center', fontFamily: font.heavy, fontSize: 20, paddingHorizontal: 2, paddingVertical: 8 }} />

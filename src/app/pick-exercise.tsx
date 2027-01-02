@@ -18,7 +18,7 @@ export default function PickExercise() {
   return (
     <Screen back title={one ? 'Pick an exercise' : 'Add exercises'} scroll={false}
       footer={picks.length ? <Button label={`Add ${picks.length} ${picks.length === 1 ? 'exercise' : 'exercises'}`} onPress={() => done({ exercises: picks })} /> : undefined}>
-      <ExerciseList title={whole ? 'Or pick anything' : 'Pick anything'} picked={picks.map((e) => e.id)} onToggle={toggle} bottom={16 + (picks.length ? 0 : insets.bottom)}
+      <ExerciseList title="Pick anything" picked={picks.map((e) => e.id)} onToggle={toggle} bottom={16 + (picks.length ? 0 : insets.bottom)}
         header={whole ? <WholeWorkouts onPick={(plan) => done({ plan })} /> : null} />
     </Screen>
   );

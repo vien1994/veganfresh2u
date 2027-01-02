@@ -14,10 +14,10 @@ import type { WorkoutExercise } from '../../db/workouts';
 import { useData } from '../../lib/data';
 import { useDayLog } from '../../lib/dayLog';
 import { askForExercises } from '../../lib/handoff';
+import { lastLine, working } from '../../lib/lastTime';
 import { cancelRestAlert, scheduleRestAlert } from '../../lib/restTimer';
 import { describeBest } from '../../lib/training';
 import { useToday } from '../../lib/useToday';
-import { noteFor, working } from '../../lib/workoutPlan';
 
 const AWAKE = 'timer';
 /** Training that passes midnight belongs to the day it started, until this long after the last set. */
@@ -26,7 +26,7 @@ const SAME_VISIT = 3 * 3_600_000;
 /** Times sets and rests. What you time goes into today's log, next to anything typed in there. */
 export default function TimerTab() {
   const router = useRouter();
-  const { db, settings: { unit, suggest } } = useData();
+  const { db, settings: { unit } } = useData();
   const { ask, toast } = useOverlays();
   const today = useToday();
   const [timer, setTimer] = useState<Timer | null>(null);
@@ -137,12 +137,12 @@ export default function TimerTab() {
         const id = x.exercise.id;
         if (x !== current) {
           const done = working(x);
-          return <ClosedExercise key={id} x={x} onMenu={() => menu(x)} detail={done.length ? `${done.length} ${done.length === 1 ? 'set' : 'sets'}, best ${describeBest(done, x.exercise.kind, unit)}` : noteFor(x, past.get(id)!, unit, suggest)}
+          return <ClosedExercise key={id} x={x} onMenu={() => menu(x)} detail={done.length ? `${done.length} ${done.length === 1 ? 'set' : 'sets'}, best ${describeBest(done, x.exercise.kind, unit)}` : lastLine(x, past.get(id)!, unit)}
             onOpen={() => setOpenId(id)} />;
         }
         // A new key after every set, so the card starts from fresh numbers.
         return (
-          <TimedExercise key={`${id}:${x.sets.length}:${unit}:${suggest}`} x={x} past={past.get(id)!} unit={unit} suggest={suggest} clock={clock} onProblem={toast} onMenu={() => menu(x)} onEdit={(s) => edit(x, s)}
+          <TimedExercise key={`${id}:${x.sets.length}:${unit}`} x={x} past={past.get(id)!} unit={unit} clock={clock} onProblem={toast} onMenu={() => menu(x)} onEdit={(s) => edit(x, s)}
             onStart={(s) => start(x, s)} onDiscard={() => { void cancelRestAlert(); update({ set: null, rest: null }); }}
             onLog={(v, warmup) => {
               const c = latest.current?.set;

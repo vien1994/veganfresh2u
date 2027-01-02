@@ -5,7 +5,7 @@ import { Button, Card, Field, Screen, T, TextButton } from '../components/ui';
 import { saveFood } from '../db/foods';
 import { printedBarcode } from '../domain/barcode';
 import { today } from '../domain/dates';
-import { defaultChoice, nutrientsFor, type Food, type Meal } from '../domain/food';
+import { nutrientsFor, type Food, type Meal } from '../domain/food';
 import { NUTRIENTS, type NutrientKey, type Nutrients } from '../domain/nutrients';
 import { parseNumber } from '../domain/units';
 import { useData } from '../lib/data';

@@ -30,10 +30,10 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npx expo prebuild --platform android --no-install
-      # Phones only: x86 is for emulators and would double the download.
+      # 64-bit phones only. Each extra architecture is another full copy of the native code: 32-bit ARM adds 21 MB.
       # Signed with the template's fixed debug key, so each build installs over the last and keeps its data.
       # That key is public. Use your own before you share the app or publish it.
-      - run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+      - run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
         working-directory: android
       - name: Publish
         env:

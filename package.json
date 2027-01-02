@@ -1,6 +1,6 @@
 {
   "name": "tare",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/figtree": "^0.4.1",
@@ -44,8 +44,7 @@
     "android": "expo run:android",
     "web": "expo start --web",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
-    "build:apk": "eas build --platform android --profile preview"
+    "typecheck": "tsc --noEmit"
   },
   "private": true
 }

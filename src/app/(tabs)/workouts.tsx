@@ -21,7 +21,7 @@ const exercises = (n: number) => `${n} ${n === 1 ? 'exercise' : 'exercises'}`;
 /** The training log, one day at a time. Everything saves as it is typed: nothing to start, finish or resume. */
 export default function Workouts() {
   const router = useRouter();
-  const { db, settings: { unit, suggest } } = useData();
+  const { db, settings: { unit } } = useData();
   const { ask, toast } = useOverlays();
   const today = useToday();
   const params = useLocalSearchParams<{ day?: string; at?: string }>();
@@ -73,7 +73,7 @@ export default function Workouts() {
             </View>
           ) : !log.data.exercises.length ? <T tone="soft" style={{ textAlign: 'center', paddingVertical: 28 }}>{day === today ? 'Nothing logged yet today.' : 'Nothing logged on this day.'}</T> : null}
           {log.data.exercises.map((x) => (
-            <LogExercise key={`${day}:${x.exercise.id}:${unit}`} x={x} past={log.data!.past.get(x.exercise.id)!} unit={unit} suggest={suggest} focus={open.focus === x.exercise.id}
+            <LogExercise key={`${day}:${x.exercise.id}:${unit}`} x={x} past={log.data!.past.get(x.exercise.id)!} unit={unit} focus={open.focus === x.exercise.id}
               open={!x.sets.length || open.ids.includes(x.exercise.id)} onOpen={() => setOpen((o) => ({ ids: [...o.ids, x.exercise.id], focus: x.exercise.id }))}
               onLog={(v, warmup) => { setOpen((o) => ({ ...o, ids: [...o.ids, x.exercise.id] })); void log.log(x, v, warmup); }}
               onProblem={toast} onMenu={() => menu(x)} onEdit={(s) => edit(x, s)} />

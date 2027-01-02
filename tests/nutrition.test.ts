@@ -170,6 +170,11 @@ describe('goals from body info', () => {
     const g = resolveGoals({ kcal: 2500, protein: 150, iron: 27 }, body('male', 30), now);
     expect(g).toMatchObject({ kcal: 2500, protein: 150, iron: 27, zinc: 11, fiber: 35 });
   });
+  it('sets no calories or macros on its own', () => {
+    const g = resolveGoals({}, body('male', 30), now);
+    expect([g.kcal, g.protein, g.carbs, g.fat]).toEqual([undefined, undefined, undefined, undefined]);
+    expect(g.iron).toBe(8);
+  });
   it('keeps counting birthdays', () => {
     const b = { age: 30, ageOn: '2027-01-01' };
     expect([ageNow(b, '2027-12-30'), ageNow(b, '2028-01-02'), ageNow(b, '2047-01-02')]).toEqual([30, 31, 50]);

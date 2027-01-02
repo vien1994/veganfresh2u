@@ -20,7 +20,7 @@ export function SaveWorkout({ plan, suggestion, onClose }: { plan: Plan | null; 
   };
   return (
     <Sheet open={plan != null} onClose={onClose} title="Save this workout">
-      <T tone="soft">Keeps these {plan?.slots.length} exercises with their sets and rest. You can change it later.</T>
+      <T tone="soft">Keeps these {plan?.slots.length} exercises, so you can add them all at once next time.</T>
       <Field label="Name" value={name} onChangeText={setName} onSubmitEditing={() => void save()} />
       <Button label="Save workout" disabled={!name.trim()} onPress={() => void save()} />
     </Sheet>

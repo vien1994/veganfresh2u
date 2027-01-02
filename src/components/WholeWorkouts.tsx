@@ -5,7 +5,7 @@ import { getWorkout, lastTimes, listRoutines, planFrom, workoutsBetween, type Pl
 import { addDays, relativeDay } from '../domain/dates';
 import { useData } from '../lib/data';
 import { useLive } from '../lib/live';
-import { describeLast, slotSummary } from '../lib/training';
+import { describeLast } from '../lib/training';
 import { useToday } from '../lib/useToday';
 import { GUTTER } from '../theme';
 import { Sheet } from './overlays';
@@ -18,7 +18,7 @@ type Ready = { key: string; name: string; detail: string; plan: Plan; savedId: n
 export function WholeWorkouts({ onPick }: { onPick: (p: Plan) => void }) {
   const router = useRouter();
   const day = useToday();
-  const { db, settings: { unit, suggest } } = useData();
+  const { db, settings: { unit } } = useData();
   const [open, setOpen] = useState<Ready | null>(null);
   const [saving, setSaving] = useState<Ready | null>(null);
   const data = useLive(async () => {
@@ -32,7 +32,7 @@ export function WholeWorkouts({ onPick }: { onPick: (p: Plan) => void }) {
     ];
     return { ready, last: await lastTimes(db) };
   }, [db, day]);
-  if (!data) return null;
+  if (!data?.ready.length) return null;
   const tile = (key: string, name: string, detail: string, onPress: () => void) => (
     <Pressable key={key} accessibilityRole="button" accessibilityLabel={`${name}, ${detail}`} onPress={onPress} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
       <Card style={{ marginTop: 0, borderRadius: 20, paddingVertical: 12, paddingHorizontal: 16, minWidth: 112, maxWidth: 190 }}>
@@ -45,12 +45,11 @@ export function WholeWorkouts({ onPick }: { onPick: (p: Plan) => void }) {
     <>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -GUTTER, marginBottom: 12, flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: GUTTER, gap: 10 }}>
         {data.ready.map((r) => tile(r.key, r.name, r.detail, () => setOpen(r)))}
-        {tile('programs', 'Programs', 'Ready-made plans', () => router.push('/programs'))}
       </ScrollView>
       <Sheet open={open != null} onClose={() => setOpen(null)} title={open?.name ?? ''}>
         <View style={{ gap: 6 }}>
           {open?.plan.slots.map((s, i) => (
-            <View key={i} style={{ flexDirection: 'row', gap: 12 }}><T style={{ flex: 1 }}>{s.name}</T><T tone="soft">{suggest ? slotSummary(s) : describeLast(data.last.get(s.exerciseId), s.kind, unit)}</T></View>
+            <View key={i} style={{ flexDirection: 'row', gap: 12 }}><T style={{ flex: 1 }}>{s.name}</T><T tone="soft">{describeLast(data.last.get(s.exerciseId), s.kind, unit)}</T></View>
           ))}
         </View>
         <Button label="Add these exercises" onPress={() => { const p = open!.plan; setOpen(null); onPick(p); }} />

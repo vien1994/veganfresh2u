@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import { NutritionLabel } from '../components/nutrition';
 import { useOverlays } from '../components/overlays';
 import { Button, Choices, Field, Icon, IconButton, Loading, Screen, T, TextButton } from '../components/ui';
-import { deleteEntry, getEntry, getFood, logFood, restoreEntry, updateEntry, type LogEntry } from '../db/foods';
+import { deleteEntry, deleteFood, getEntry, getFood, logFood, restoreEntry, updateEntry, type LogEntry } from '../db/foods';
 import { defaultChoice, MEAL_LABEL, MEALS, nutrientsFor, portionsFor, type Food, type Meal } from '../domain/food';
 import { relativeDay } from '../domain/dates';
 import { caloriesLookWrong, scaleNutrients } from '../domain/nutrients';
@@ -38,7 +38,7 @@ function Editor({ food, entry, day, meal: initialMeal }: { food: Food | null; en
   const t = useTheme();
   const router = useRouter();
   const { db, goals } = useData();
-  const { toast } = useOverlays();
+  const { ask, toast } = useOverlays();
   const [meal, setMeal] = useState(initialMeal);
 
   const portions = useMemo(() => {
@@ -81,6 +81,10 @@ function Editor({ food, entry, day, meal: initialMeal }: { food: Food | null; en
     router.back();
     toast(`Removed ${entry!.name}`, () => { void restoreEntry(db, entry!).then(dataChanged); });
   };
+  const deleteMine = () => ask({
+    title: `Delete ${food!.name}?`, message: 'It leaves your foods for good. Meals you already logged it in stay as they are.',
+    actions: [{ label: 'Delete food', danger: true, run: () => void deleteFood(db, food!.id!).then(() => { dataChanged(); router.back(); toast(`${food!.name} deleted`); }) }],
+  });
   const correct = () => {
     setDraft({ food: food!, day, meal });
     router.replace({ pathname: '/new-food', params: { fix: '1', day, meal } });
@@ -117,6 +121,7 @@ function Editor({ food, entry, day, meal: initialMeal }: { food: Food | null; en
       </View>
       <NutritionLabel nutrients={nutrients} targets={goals} hideUnknown />
       {!entry && food && food.source !== 'usda' ? <TextButton label="Something wrong? Correct this food" onPress={correct} style={{ marginTop: 12 }} /> : null}
+      {!entry && food?.source === 'custom' && food.id != null ? <TextButton label="Delete this food" tone="bad" onPress={deleteMine} /> : null}
     </Screen>
   );
 }

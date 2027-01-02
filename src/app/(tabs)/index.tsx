@@ -9,11 +9,10 @@ import { Button, Card, Icon, IconButton, Meter, Screen, T, TextButton } from '..
 import { entriesBetween } from '../../db/foods';
 import { bodyWeights, latestBodyWeight } from '../../db/settings';
 import { exerciseSessions, liftGoals, newBests, trainedExercises, workoutsBetween } from '../../db/workouts';
-import { addDays, daysBetween, longDate, relativeDayInline, weekStart } from '../../domain/dates';
-import { targetFor } from '../../domain/goals';
-import { NUTRIENT_KEYS, NUTRIENTS, sumNutrients } from '../../domain/nutrients';
+import { addDays, longDate, relativeDayInline, shortDate, weekStart } from '../../domain/dates';
+import { sumNutrients } from '../../domain/nutrients';
 import { nextDay, perWeek } from '../../domain/schedule';
-import { topSet, trend } from '../../domain/training';
+import { topSet } from '../../domain/training';
 import { formatWeight, fromKg } from '../../domain/units';
 import { useData } from '../../lib/data';
 import { useLive } from '../../lib/live';
@@ -32,7 +31,7 @@ export default function Home() {
   // On a narrow phone the names matter more than the small chart beside them.
   const wide = useWindowDimensions().width >= 380;
 
-  const food = useLive(() => entriesBetween(db, addDays(day, -6), day), [db, day]);
+  const food = useLive(() => entriesBetween(db, day, day), [db, day]);
   const training = useLive(async () => {
     const recent = await workoutsBetween(db, addDays(day, -60), day);
     const lifts = await Promise.all((await trainedExercises(db)).filter((e) => e.kind === 'weight').slice(0, 12).map(async (e) => {
@@ -47,8 +46,7 @@ export default function Home() {
   }, [db, day]);
   const weights = useLive(async () => ({ latest: await latestBodyWeight(db), recent: await bodyWeights(db, addDays(day, -20)) }), [db, day]);
 
-  const todays = sumNutrients((food ?? []).filter((e) => e.day === day).map((e) => e.nutrients));
-  const low = lowNutrients();
+  const todays = sumNutrients((food ?? []).map((e) => e.nutrients));
   const { schedule } = settings;
   const goal = schedule && perWeek(schedule);
   const week = training?.week ?? [];
@@ -56,26 +54,15 @@ export default function Home() {
   const next = schedule && nextDay(schedule, day, trainedDays);
   const weekSets = week.reduce((n, w) => n + w.sets, 0), bests = training?.bests ?? 0;
 
-  /** Lowest vitamins and minerals this week. Skips those most foods did not list: a low total there means nothing. */
-  function lowNutrients() {
-    const days = new Set(food?.map((e) => e.day)).size;
-    if (!food || days < 3) return [];
-    const { totals, reported, count } = sumNutrients(food.map((e) => e.nutrients));
-    return NUTRIENT_KEYS.filter((k) => NUTRIENTS[k].kind === 'reach' && (NUTRIENTS[k].group !== 'macro' || k === 'fiber') && (reported[k] ?? 0) / count >= 0.7)
-      .map((k) => ({ key: k, pct: Math.round((((totals[k] ?? 0) / days) / (targetFor(k, goals) ?? 1)) * 100) }))
-      .filter((n) => n.pct < 80).sort((a, b) => a.pct - b.pct).slice(0, 2);
-  }
-
   const recent = weights?.recent ?? [];
-  const line = trend(recent.map((w) => ({ day: daysBetween(day, w.day), value: w.kg })));
-  const change = line.length >= 4 ? fromKg(line[line.length - 1]! - line[0]!, settings.unit) : null;
+  const change = recent.length > 1 ? +(fromKg(recent[recent.length - 1]!.kg, unit) - fromKg(recent[0]!.kg, unit)).toFixed(1) : null;
 
   return (
     <Screen tab title="Home" subtitle={longDate(day)} right={<IconButton round icon="tune-variant" label="Settings" onPress={() => router.push('/settings')} />}>
       <Stat label="Calories and macros today. Open food" onPress={() => router.navigate({ pathname: '/food', params: { day, at: Date.now() } })}>
         <DayCard totals={todays.totals} targets={goals} />
       </Stat>
-      {!settings.goalsSet ? <TextButton label="These are starter goals. Work out yours" onPress={() => router.push('/body')} style={{ paddingHorizontal: 8, marginBottom: -8 }} /> : null}
+      {goals.kcal == null ? <TextButton label="Set calorie and macro goals" onPress={() => router.push('/goals')} style={{ paddingHorizontal: 8, marginBottom: -8 }} /> : null}
 
       {!schedule && settings.planPrompt ? (
         <Card style={{ gap: 6, paddingBottom: 10 }}>
@@ -145,24 +132,13 @@ export default function Home() {
           <View style={{ flex: 1 }}>
             <T v="heading">{weights?.latest ? `${formatWeight(weights.latest.kg, unit, 1)} ${unit}` : 'Body weight'}</T>
             <T v="small" tone="soft">
-              {!weights?.latest ? 'No weigh-ins yet' : change == null ? `Weighed ${relativeDayInline(weights.latest.day, day)}` : Math.abs(change) < 0.1 ? 'Steady for 3 weeks' : `${change < 0 ? 'Down' : 'Up'} ${Math.abs(change).toFixed(1)} in 3 weeks`}
+              {!weights?.latest ? 'No weigh-ins yet' : change == null ? `Weighed ${relativeDayInline(weights.latest.day, day)}` : `${change ? `${change < 0 ? 'Down' : 'Up'} ${Math.abs(change).toFixed(1)} ${unit}` : 'No change'} since ${shortDate(recent[0]!.day)}`}
             </T>
           </View>
-          {line.length >= 4 ? <Sparkline values={line} color={t.accentInk} /> : <Icon name="chevron-right" color={t.soft} />}
+          {recent.length > 1 ? <Sparkline values={recent.map((w) => w.kg)} color={t.accentInk} /> : <Icon name="chevron-right" color={t.soft} />}
         </Card>
       </Stat>
 
-      {low.length ? (
-        <Stat label="Nutrients low this week. Open nutrients" onPress={() => router.push({ pathname: '/nutrients', params: { day, span: 'week' } })}>
-          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 }}>
-            <View style={{ flex: 1 }}>
-              <T v="strong">Low this week</T>
-              <T v="small" tone="soft">{low.map((n, i) => `${i ? midSentence(NUTRIENTS[n.key].label) : NUTRIENTS[n.key].label} ${n.pct}%`).join(', ')} of goal</T>
-            </View>
-            <Icon name="chevron-right" color={t.soft} />
-          </Card>
-        </Stat>
-      ) : null}
     </Screen>
   );
 }
@@ -170,9 +146,6 @@ export default function Home() {
 function Stat({ label, onPress, children }: { label: string; onPress: () => void; children: ReactNode }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>{children}</Pressable>;
 }
-
-/** "Vitamin B12" becomes "vitamin B12". */
-const midSentence = (s: string) => s[0]!.toLowerCase() + s.slice(1);
 
 function Sparkline({ values, color }: { values: number[]; color: string }) {
   const w = 76, h = 36, pad = 3;

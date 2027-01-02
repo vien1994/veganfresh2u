@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { exportBackup, importBackup } from '../src/db/backup';
-import { PROGRAMS } from '../src/db/exercises';
 import * as foods from '../src/db/foods';
 import { loadSettings, saveSettings, setBodyWeight, bodyWeights, IDLE, loadPending, loadTimer, savePending, saveTimer } from '../src/db/settings';
 import { migrate } from '../src/db/schema';
@@ -10,6 +9,9 @@ import { freshDb, usdaDb } from './nodeDb';
 
 let db: Db;
 beforeEach(async () => { db = await freshDb(); });
+
+/** Egg, whole. */
+const getEgg = async () => (await foods.searchUsda(usdaDb(), 'egg')).find((f) => f.sourceId === '1123')!;
 
 describe('food search', () => {
   const usda = usdaDb();
@@ -21,7 +23,7 @@ describe('food search', () => {
     expect(names).toContain(expected);
   });
   it('carries micronutrients and leaves unmeasured ones out', async () => {
-    const egg = (await foods.getUsdaFood(usda, '1123'))!;
+    const egg = await getEgg();
     expect(egg.nutrients).toMatchObject({ kcal: 143, choline: 293.8, vitD: 2 });
     expect('transFat' in egg.nutrients).toBe(false);
   });
@@ -30,7 +32,7 @@ describe('food search', () => {
 describe('food log', () => {
   const day = '2026-12-31';
   const log = async (q = 2) => {
-    const egg = (await foods.getUsdaFood(usdaDb(), '1123'))!;
+    const egg = await getEgg();
     return foods.logFood(db, egg, { day, meal: 'breakfast' }, { portion: '1 large', quantity: q, amount: q * 50 });
   };
   it('logs, edits and remembers the amount', async () => {
@@ -56,7 +58,9 @@ describe('food log', () => {
     await foods.saveFood(db, { ...food, nutrients: { kcal: 1 } });
     expect((await foods.getEntry(db, id))!.nutrients.kcal).toBeCloseTo(143);
     await foods.deleteFood(db, food.id!);
-    expect((await foods.getEntry(db, id))!.foodId).toBeNull();
+    expect(await foods.getEntry(db, id)).toMatchObject({ foodId: null, name: 'Egg, whole' });
+    expect((await foods.getEntry(db, id))!.nutrients.kcal).toBeCloseTo(143);
+    expect(await foods.myFoods(db, '')).toEqual([]);
   });
   it('copies the last matching meal and restores deletes', async () => {
     await log();
@@ -82,6 +86,7 @@ async function log(day: string, name: string, sets: [number, number][], more: Pa
   const [slot] = await w.slotsFor(db, await find(name));
   for (const [kg, reps] of sets) await w.logSet(db, { day, slot: slot!, values: v(kg, reps), warmup: false, now: at(day), ...more });
 }
+const saveWorkout = async (name: string, ...exercises: string[]) => w.saveRoutine(db, { id: null, name, slots: await w.slotsFor(db, await find(...exercises)) });
 const counted = (day: string) => w.workoutsBetween(db, day, day);
 
 describe('the training log', () => {
@@ -127,7 +132,7 @@ describe('the training log', () => {
     expect(await db.getAllAsync('SELECT id FROM sets', [])).toEqual([]);
   });
   it('keeps the name of a saved workout, and of one whose saved copy is gone', async () => {
-    await w.addProgram(db, PROGRAMS[0]!);
+    await saveWorkout('Push day', 'Back squat', 'Bench press');
     const [r] = await w.listRoutines(db);
     await w.logSet(db, { day: D, slot: r!.slots[0]!, values: v(100, 5), warmup: false, routine: r!, now: at(D) });
     await w.deleteRoutine(db, r!.id);
@@ -145,21 +150,23 @@ describe('the training log', () => {
     expect(day.name).toBe('Chest, Evening');
     expect(day.exercises).toHaveLength(1);
     expect(day.exercises[0]!.sets.map((s) => s.reps)).toEqual([9, 5]);
-    await w.setTargets(db, D, bench!.id, { sets: 2, repMin: 3, repMax: 5, restSeconds: 200 });
-    expect((await w.slotsFor(db, [bench!]))[0]).toMatchObject({ sets: 2, repMin: 3, repMax: 5, restSeconds: 200 });
+    await w.setRest(db, D, bench!.id, 200);
+    expect((await w.slotsFor(db, [bench!]))[0]).toMatchObject({ name: 'Bench press', restSeconds: 200 });
     await w.clearDay(db, D);
     expect(await counted(D)).toEqual([]);
   });
-  it('repeats a past workout with as many sets as were done', async () => {
+  it('repeats the exercises of a past workout', async () => {
     await log(D, 'Bench press', [[80, 5], [80, 5]]);
     await log(D, 'Dip', [[0, 9]]);
     const [past] = await counted(D);
-    expect(w.planFrom((await w.getWorkout(db, past!.id))!)).toMatchObject({ id: null, name: null, slots: [{ name: 'Bench press', sets: 2 }, { name: 'Dip', sets: 1 }] });
+    expect(w.planFrom((await w.getWorkout(db, past!.id))!)).toMatchObject({ id: null, name: null, slots: [{ name: 'Bench press', restSeconds: 120 }, { name: 'Dip', restSeconds: 120 }] });
     expect([...(await w.lastTimes(db)).values()].map((l) => l.sets.length)).toEqual([2, 1]);
   });
-  it('installs every program', async () => {
-    for (const p of PROGRAMS) await w.addProgram(db, p);
-    expect(await w.listRoutines(db)).toHaveLength(9);
+  it('saves and changes a workout', async () => {
+    const id = await saveWorkout('Push day', 'Bench press', 'Dip');
+    const slots = await w.slotsFor(db, await find('Plank', 'Run'));
+    await w.saveRoutine(db, { id, name: 'Core', slots });
+    expect(await w.listRoutines(db)).toMatchObject([{ id, name: 'Core', slots: [{ name: 'Plank', restSeconds: 60 }, { name: 'Run', restSeconds: 0 }] }]);
   });
 });
 
@@ -248,6 +255,25 @@ describe('workout schedule', () => {
   });
 });
 
+describe('food goals', () => {
+  const store = (rows: Record<string, unknown>) => Promise.all(Object.entries(rows).map(([k, v]) => db.runAsync('INSERT INTO settings(key, value) VALUES(?,?)', [k, JSON.stringify(v)])));
+  const starter = { kcal: 2000, protein: 120, carbs: 215, fat: 73 };
+  it('has none until someone sets them', async () => expect((await loadSettings(db)).targets).toEqual({}));
+  it('drops the starter numbers an older version saved, and keeps the rest', async () => {
+    await store({ targets: { ...starter, iron: 20 }, goalsSet: true, suggest: true });
+    const old = await loadSettings(db);
+    expect(old.targets).toEqual({ iron: 20 });
+    expect(old).not.toHaveProperty('suggest');
+    // The same numbers typed from now on are somebody's choice.
+    await saveSettings(db, { targets: starter });
+    expect((await loadSettings(db)).targets).toEqual(starter);
+  });
+  it('keeps goals an older version saved after they were changed', async () => {
+    await store({ targets: { ...starter, kcal: 2400 }, goalsSet: true });
+    expect((await loadSettings(db)).targets).toEqual({ ...starter, kcal: 2400 });
+  });
+});
+
 describe('what is going on right now', () => {
   it('remembers a running set and lined-up exercises, out of settings and backups', async () => {
     const set = { exerciseId: 3, startedAt: 1, stoppedAt: null, warmup: false, weightKg: 60 };
@@ -262,7 +288,6 @@ describe('what is going on right now', () => {
     expect((await loadPending(db, '2026-12-10')).slots).toEqual([]);
     const settings = await loadSettings(db);
     expect(settings).not.toHaveProperty('timer');
-    expect(settings.suggest).toBe(false);
     expect(settings.schedule).toBeNull();
     expect(await exportBackup(db)).not.toMatch(/startedAt|pending/);
     await saveTimer(db, IDLE);
@@ -272,7 +297,7 @@ describe('what is going on right now', () => {
 
 describe('backup', () => {
   it('round-trips everything except the USDA key', async () => {
-    await w.addProgram(db, PROGRAMS[1]!);
+    await saveWorkout('Push day', 'Bench press', 'Dip');
     await saveSettings(db, { unit: 'kg', usdaKey: 'secret' });
     await setBodyWeight(db, '2026-12-31', 80);
     const json = await exportBackup(db);
@@ -280,7 +305,7 @@ describe('backup', () => {
     const other = await freshDb();
     await saveSettings(other, { usdaKey: 'other-key' });
     await importBackup(other, json);
-    expect(await w.listRoutines(other)).toHaveLength(4);
+    expect(await w.listRoutines(other)).toMatchObject([{ name: 'Push day', slots: [{ name: 'Bench press' }, { name: 'Dip' }] }]);
     expect(await bodyWeights(other, '2026-01-01')).toEqual([{ day: '2026-12-31', kg: 80 }]);
     expect(await loadSettings(other)).toMatchObject({ unit: 'kg', usdaKey: 'other-key' });
   });

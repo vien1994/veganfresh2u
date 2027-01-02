@@ -63,7 +63,7 @@ export default function ExerciseDetail() {
       {points.length ? (
         <Card>
           <LineChart points={points} unit={measured} headline={`${lastPoint!.value} ${measured} ${what}`.trim()}
-            sub={points.length > 1 ? `${change >= 0 ? 'Up' : 'Down'} ${Math.abs(+change.toFixed(1))} ${measured} since ${points[0]!.label}` : 'Train it again to see a trend'}
+            sub={points.length > 1 ? `${change >= 0 ? 'Up' : 'Down'} ${Math.abs(+change.toFixed(1))} ${measured} since ${points[0]!.label}` : 'One session so far'}
             describe={`${e.name}: ${points.length} sessions, from ${points[0]!.value} to ${lastPoint!.value} ${measured}`} />
           {byWeight ? <T v="small" tone="soft">Each point is your heaviest set that day. Tap one to see every set.</T> : null}
         </Card>
@@ -75,7 +75,7 @@ export default function ExerciseDetail() {
             <View style={{ gap: 8 }}>
               <T v="strong">{describeGoal(e, unit)}</T>
               <Meter fraction={goal.fraction} />
-              <T tone={goal.reached ? 'good' : 'soft'}>{goal.reached ? 'Reached. Time for the next one.' : `${Math.round(goal.fraction * 100)}% there${e.goal_weight_kg == null ? '' : goal.best ? `. Heaviest for ${goalReps} or more: ${formatWeight(goal.best, unit)} ${unit}` : `. No set of ${goalReps} or more yet`}`}</T>
+              <T tone={goal.reached ? 'good' : 'soft'}>{goal.reached ? 'Reached' : `${Math.round(goal.fraction * 100)}% there${e.goal_weight_kg == null ? '' : goal.best ? `. Heaviest for ${goalReps} or more: ${formatWeight(goal.best, unit)} ${unit}` : `. No set of ${goalReps} or more yet`}`}</T>
             </View>
           ) : null}
           <Button kind="secondary" label={goal ? 'Change goal' : 'Set a goal'} onPress={() => setEditing(true)} style={{ marginTop: goal ? 12 : 0 }} />

@@ -36,7 +36,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 export const shortDate = (day: Day) => { const d = fromDay(day); return `${MONTHS[d.getMonth()]} ${d.getDate()}`; };
 export const longDate = (day: Day) => `${WEEKDAYS[fromDay(day).getDay()]}, ${shortDate(day)}`;
-export const weekdayLetter = (day: Day) => WEEKDAYS[fromDay(day).getDay()]![0]!;
+
 
 /** For use mid-sentence: "yesterday", but "Friday" and "Dec 4" keep their capitals. */
 export function relativeDayInline(day: Day, now: Day = today()): string {

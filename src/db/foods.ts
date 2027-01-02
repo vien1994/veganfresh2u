@@ -46,11 +46,6 @@ export async function searchUsda(usda: Db, query: string, limit = 40): Promise<F
   return rows.map(fromUsda);
 }
 
-export async function getUsdaFood(usda: Db, id: string): Promise<Food | null> {
-  const r = await usda.getFirstAsync<UsdaRow>('SELECT id, name, detail, nutrients, portions FROM usda_foods WHERE id = ?', [Number(id)]);
-  return r && fromUsda(r);
-}
-
 /** Stores a food, or refreshes the stored copy of the same source record. Returns its id. */
 export async function saveFood(db: Db, f: Food): Promise<number> {
   const values: SqlValue[] = [f.barcode, f.name, f.detail, f.brand, f.basisAmount, f.basisUnit, JSON.stringify(f.nutrients), JSON.stringify(f.portions)];
@@ -71,11 +66,6 @@ export async function getFood(db: Db, id: number): Promise<Food | null> {
   return r && toFood(r);
 }
 
-export async function getFoodBySource(db: Db, source: string, sourceId: string): Promise<Food | null> {
-  const r = await db.getFirstAsync<FoodRow>('SELECT * FROM foods WHERE source = ? AND source_id = ?', [source, sourceId]);
-  return r && toFood(r);
-}
-
 /** The user's own entry for a code wins over a downloaded one. */
 export async function getFoodByBarcode(db: Db, barcode: string): Promise<Food | null> {
   const r = await db.getFirstAsync<FoodRow>("SELECT * FROM foods WHERE barcode = ? ORDER BY source = 'custom' DESC, id DESC", [barcode]);
@@ -92,6 +82,7 @@ export async function myFoods(db: Db, query: string, limit = 30): Promise<Food[]
   return rows.map(toFood);
 }
 
+/** Past log entries keep their own copy of the name and nutrients. */
 export async function deleteFood(db: Db, id: number) {
   await db.runAsync('DELETE FROM foods WHERE id = ?', [id]);
 }

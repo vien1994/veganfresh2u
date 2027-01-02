@@ -11,8 +11,8 @@ import { Button, Card, Icon, IconButton, T } from '../ui';
 const menuLabel = (x: WorkoutExercise) => `${x.exercise.name}: history, change or remove`;
 
 /** The card of an exercise you can log to: name, one line about it, and the sets so far. */
-export function ExerciseCard({ x, note, good, before, unit, onMenu, onEdit, onAdd, children }: {
-  x: WorkoutExercise; note: string; good?: boolean; /** Records up to this day, to mark the sets that beat them. */ before: Records; unit: WeightUnit;
+export function ExerciseCard({ x, note, before, unit, onMenu, onEdit, onAdd, children }: {
+  x: WorkoutExercise; note: string; /** Records up to this day, to mark the sets that beat them. */ before: Records; unit: WeightUnit;
   onMenu: () => void; onEdit: (s: WorkoutSet) => void; /** Shows a button for another set. */ onAdd?: () => void; children?: ReactNode;
 }) {
   const t = useTheme();
@@ -22,7 +22,7 @@ export function ExerciseCard({ x, note, good, before, unit, onMenu, onEdit, onAd
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <View style={{ flex: 1, paddingLeft: 4 }}>
           <T v="heading" accessibilityRole="header" style={{ fontSize: 21, lineHeight: 27 }}>{x.exercise.name}</T>
-          <T v="small" tone={good ? 'good' : 'soft'}>{note}</T>
+          <T v="small" tone="soft">{note}</T>
         </View>
         <IconButton round icon="dots-vertical" label={menuLabel(x)} onPress={onMenu} />
       </View>
