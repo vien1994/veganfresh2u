@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { exportBackup, importBackup } from '../src/db/backup';
+import { eraseEverything, exportBackup, importBackup } from '../src/db/backup';
 import * as foods from '../src/db/foods';
 import { loadSettings, saveSettings, setBodyWeight, bodyWeights, IDLE, loadImported, loadPending, loadTimer, saveImported, savePending, saveTimer } from '../src/db/settings';
 import { migrate } from '../src/db/schema';
@@ -253,6 +253,26 @@ describe('food goals', () => {
   it('keeps goals an older version saved after they were changed', async () => {
     await store({ targets: { ...starter, kcal: 2400 }, goalsSet: true });
     expect((await loadSettings(db)).targets).toEqual({ ...starter, kcal: 2400 });
+  });
+});
+
+describe('erasing everything', () => {
+  it('leaves what a new install has, and nothing else', async () => {
+    const dump = async (x: Db) => Promise.all(['settings', 'foods', 'log_entries', 'routines', 'routine_exercises', 'workouts', 'workout_exercises', 'sets', 'body_weights'].map(async (t) => [t, (await x.getFirstAsync<{ n: number }>(`SELECT COUNT(*) AS n FROM ${t}`, []))!.n]));
+    const names = async (x: Db) => (await x.getAllAsync<{ name: string }>('SELECT name FROM exercises ORDER BY name', [])).map((e) => e.name);
+    await foods.logFood(db, await getEgg(), { day: '2026-12-31', meal: 'lunch' }, { portion: '1 large', quantity: 1, amount: 50 });
+    await saveWorkout('Push day', 'Bench press');
+    await db.runAsync("INSERT INTO exercises(name, muscle, equipment, kind, custom) VALUES('My own', 'Chest', 'Other', 'weight', 1)", []);
+    await setBodyWeight(db, '2026-12-31', 80);
+    await saveSettings(db, { usdaKey: 'secret', devices: { weight: true }, setupDone: true, theme: 'dark' });
+    await saveImported(db, { '2026-12-31': 80 }, '2026-12-01');
+    expect((await dump(db)).filter(([, n]) => n).length).toBeGreaterThan(4);
+    await eraseEverything(db);
+    const fresh = await freshDb();
+    expect(await dump(db)).toEqual(await dump(fresh));
+    expect(await names(db)).toEqual(await names(fresh));
+    expect(await loadSettings(db)).toEqual(await loadSettings(fresh));
+    expect((await loadSettings(db)).setupDone).toBe(false);
   });
 });
 
