@@ -1,56 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { incrementKg, nameForMuscles, planNext, platesPerSide, topSet, trend } from '../src/domain/training';
+import { nameForMuscles, platesPerSide, topSet } from '../src/domain/training';
 import { formatWeight, toKg } from '../src/domain/units';
 import { addDays, dayRange, daysBetween, weekStart } from '../src/domain/dates';
 import { describeChange, describeSets } from '../src/lib/training';
 
 const lb = (n: number) => toKg(n, 'lb');
-const session = (weight: number, ...reps: number[]) => reps.map((r) => ({ weightKg: weight ? lb(weight) : null, reps: r }));
-const plan = (sessions: ReturnType<typeof session>[], extra = {}) =>
-  planNext({ sessions, sets: 3, repMin: 5, repMax: 8, stepKg: lb(5), unit: 'lb', ...extra });
-const shown = (p: ReturnType<typeof planNext>) => p.sets.map((s) => `${s.weightKg == null ? 'bw' : formatWeight(s.weightKg, 'lb')}x${s.reps}`);
-
-describe('progression', () => {
-  it('starts empty with no history', () => expect(plan([])).toMatchObject({ action: 'start', weightKg: null }));
-  it('adds weight once every set hits the top of the range', () => {
-    const p = plan([session(135, 8, 8, 8)]);
-    expect(p.action).toBe('add-weight');
-    expect(shown(p)).toEqual(['140x5', '140x5', '140x5']);
-  });
-  it('asks for one more rep per set until then', () => {
-    const p = plan([session(135, 8, 7, 6)]);
-    expect(p.action).toBe('add-reps');
-    expect(shown(p)).toEqual(['135x8', '135x8', '135x7']);
-  });
-  it('does not add weight if a set was skipped', () => expect(plan([session(135, 8, 8)]).action).toBe('add-reps'));
-  it('judges by the top weight when lighter sets followed', () => {
-    expect(plan([[...session(185, 5), ...session(135, 8, 8)]]).weightKg).toBeCloseTo(lb(185));
-  });
-  it('drops 10% after three sessions without progress', () => {
-    const p = plan([session(200, 6, 5, 5), session(200, 6, 5, 5), session(200, 6, 6, 5)]);
-    expect(p.action).toBe('reduce');
-    expect(formatWeight(p.weightKg!, 'lb')).toBe('180');
-  });
-  it('does not drop the weight when one rep short of moving up', () => {
-    expect(plan([session(135, 8, 8, 7), session(135, 8, 7, 8), session(135, 8, 8, 7)]).action).toBe('add-reps');
-  });
-  it('only suggests barbell loads that pairs of plates can make', () => {
-    const stalled = [session(185, 5, 5, 5), session(185, 5, 5, 5), session(185, 5, 5, 5)];
-    expect(formatWeight(plan(stalled, { barbell: true }).weightKg!, 'lb')).toBe('165');
-    expect(formatWeight(plan(stalled).weightKg!, 'lb')).toBe('167.5');
-  });
-  it('does not call it a stall while reps still climb', () => {
-    expect(plan([session(200, 6, 6, 5), session(200, 6, 5, 5), session(200, 5, 5, 5)]).action).toBe('add-reps');
-  });
-  it('keeps unloaded bodyweight moves climbing in reps', () => {
-    expect(shown(plan([session(0, 8, 8, 8)], { bodyweight: true }))).toEqual(['bwx9', 'bwx9', 'bwx9']);
-  });
-  it('takes bigger jumps on lower-body barbell lifts', () => {
-    expect(formatWeight(incrementKg('Barbell', 'Quads', 'lb'), 'lb')).toBe('10');
-    expect(incrementKg('Dumbbell', 'Chest', 'kg')).toBe(2.5);
-  });
-});
-
 it('finds the heaviest set, then the one with most reps', () => {
   const [a, b, c] = [{ weightKg: 100, reps: 5 }, { weightKg: 100, reps: 7 }, { weightKg: 80, reps: 20 }];
   expect(topSet([a!, b!, c!])).toBe(b);
@@ -67,10 +21,6 @@ it('loads the bar', () => {
 
 it('shows pounds without conversion noise', () => {
   for (const w of [2.5, 45, 135, 187.5, 225, 405]) expect(formatWeight(lb(w), 'lb')).toBe(String(w));
-});
-
-it('smooths weigh-ins over the past week only', () => {
-  expect(trend([{ day: 0, value: 80 }, { day: 1, value: 82 }, { day: 10, value: 90 }])).toEqual([80, 81, 90]);
 });
 
 it('counts calendar days across clock changes', () => {

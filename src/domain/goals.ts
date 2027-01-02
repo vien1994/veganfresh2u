@@ -92,17 +92,15 @@ export function defaultTarget(key: NutrientKey, body: Body | null, kcal: number 
   return r == null ? dv : typeof r === 'number' ? r : r[age <= 30 ? 0 : age <= 50 ? 1 : age <= 70 ? 2 : 3]!;
 }
 
-/** Every goal in force: what the user typed, and defaults for the rest. */
+/** Calories and macros have no default: until someone sets them, the app shows what was eaten and no goal. */
+const ONLY_IF_SET: NutrientKey[] = ['kcal', 'protein', 'carbs', 'fat'];
+
+/** Every goal in force: what the user set, and recommended amounts for vitamins, minerals, fiber and limits. */
 export function resolveGoals(own: NutritionTargets, body: Body | null, now: Day): NutritionTargets {
   const goals: NutritionTargets = {};
   for (const k of NUTRIENT_KEYS) {
-    const v = own[k] ?? defaultTarget(k, body, own.kcal ?? null, now);
+    const v = own[k] ?? (ONLY_IF_SET.includes(k) ? null : defaultTarget(k, body, own.kcal ?? null, now));
     if (v != null) goals[k] = v;
   }
   return goals;
-}
-
-/** A goal out of `resolveGoals`, with the FDA Daily Value as a last resort. */
-export function targetFor(key: NutrientKey, goals: NutritionTargets): number | null {
-  return goals[key] ?? NUTRIENTS[key].dv;
 }

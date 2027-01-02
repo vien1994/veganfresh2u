@@ -62,10 +62,6 @@ export default function Settings() {
         <Row icon="target" title="Food and weight goals" detail="Calories, macros, vitamins, minerals and body weight" onPress={() => router.push('/goals')} />
         <Row icon="calendar-check-outline" title="Workout schedule and goals" detail={settings.schedule ? describeSchedule(settings.schedule) : 'Not set yet'} onPress={() => router.push('/plan')} />
       </Section>
-      <Section title="Suggest weights and reps">
-        <T tone="soft" style={{ marginBottom: 4 }}>Works out what to try next from your past sessions. Made for training in a rep range, not to failure.</T>
-        <Choices label="Suggest weights and reps" value={settings.suggest ? 'on' : 'off'} onChange={(v) => void update({ suggest: v === 'on' })} options={[{ key: 'off', label: 'Off' }, { key: 'on', label: 'On' }]} />
-      </Section>
       <Section title="Units">
         <Choices label="Units" value={settings.unit} onChange={(unit) => void update({ unit })} options={[{ key: 'lb', label: 'Pounds, miles' }, { key: 'kg', label: 'Kilograms, km' }]} />
       </Section>

@@ -82,33 +82,3 @@ export const EXERCISES: Seed[] = [
   ['Stair climber', 'Cardio', 'Cardio', 'cardio'],
   ['Swim', 'Cardio', 'Cardio', 'cardio'],
 ];
-
-type Slot = readonly [exercise: string, sets: number, repMin: number, repMax: number, restSeconds: number];
-export type Program = { name: string; summary: string; routines: { name: string; slots: Slot[] }[] };
-
-export const PROGRAMS: Program[] = [
-  {
-    name: 'Full body', summary: '2 to 3 days a week, two alternating workouts',
-    routines: [
-      { name: 'Full body A', slots: [['Back squat', 3, 5, 8, 180], ['Bench press', 3, 5, 8, 150], ['Seated cable row', 3, 8, 12, 120], ['Romanian deadlift', 2, 8, 12, 150], ['Lateral raise', 2, 12, 15, 60], ['Plank', 2, 30, 60, 60]] },
-      { name: 'Full body B', slots: [['Deadlift', 3, 4, 6, 180], ['Overhead press', 3, 5, 8, 150], ['Lat pulldown', 3, 8, 12, 120], ['Leg press', 3, 8, 12, 150], ['Dumbbell curl', 2, 10, 15, 60], ['Triceps pushdown', 2, 10, 15, 60]] },
-    ],
-  },
-  {
-    name: 'Upper / lower', summary: '4 days a week, each half twice',
-    routines: [
-      { name: 'Upper A', slots: [['Bench press', 4, 5, 8, 150], ['Barbell row', 4, 6, 10, 150], ['Dumbbell shoulder press', 3, 8, 12, 120], ['Lat pulldown', 3, 8, 12, 120], ['Dumbbell curl', 3, 10, 15, 60], ['Triceps pushdown', 3, 10, 15, 60]] },
-      { name: 'Lower A', slots: [['Back squat', 4, 5, 8, 180], ['Romanian deadlift', 3, 8, 12, 150], ['Leg extension', 3, 10, 15, 90], ['Seated leg curl', 3, 10, 15, 90], ['Standing calf raise', 4, 10, 15, 60]] },
-      { name: 'Upper B', slots: [['Overhead press', 4, 5, 8, 150], ['Pull-up', 4, 5, 10, 150], ['Incline dumbbell press', 3, 8, 12, 120], ['Seated cable row', 3, 8, 12, 120], ['Lateral raise', 3, 12, 20, 60], ['Hammer curl', 3, 10, 15, 60]] },
-      { name: 'Lower B', slots: [['Deadlift', 3, 4, 6, 180], ['Leg press', 4, 8, 12, 150], ['Walking lunge', 3, 10, 12, 120], ['Lying leg curl', 3, 10, 15, 90], ['Seated calf raise', 4, 12, 20, 60]] },
-    ],
-  },
-  {
-    name: 'Push / pull / legs', summary: '3 to 6 days a week, by movement',
-    routines: [
-      { name: 'Push', slots: [['Bench press', 4, 5, 8, 150], ['Overhead press', 3, 6, 10, 150], ['Incline dumbbell press', 3, 8, 12, 120], ['Lateral raise', 4, 12, 20, 60], ['Triceps pushdown', 3, 10, 15, 60]] },
-      { name: 'Pull', slots: [['Pull-up', 4, 5, 10, 150], ['Barbell row', 3, 6, 10, 150], ['Seated cable row', 3, 8, 12, 120], ['Face pull', 3, 12, 20, 60], ['Barbell curl', 3, 8, 12, 90]] },
-      { name: 'Legs', slots: [['Back squat', 4, 5, 8, 180], ['Romanian deadlift', 3, 8, 12, 150], ['Leg press', 3, 10, 15, 120], ['Seated leg curl', 3, 10, 15, 90], ['Standing calf raise', 4, 10, 15, 60]] },
-    ],
-  },
-];

@@ -8,7 +8,7 @@ import type { Slot } from './workouts';
 
 export type Settings = {
   unit: WeightUnit;
-  /** Only what the user set: calories and macros always, other nutrients if typed. Screens use `goals` from useData. */
+  /** Only what the user set, typed or worked out from their body info. Screens use `goals` from useData. */
   targets: NutritionTargets;
   body: Body | null;
   /** Home shows every vitamin and mineral, not just the main ones. */
@@ -22,10 +22,6 @@ export type Settings = {
   goalWeightKg: number | null;
   usdaKey: string;
   theme: 'system' | 'light' | 'dark';
-  /** Offer weights, reps and sets worked out from past sessions. Off, the app only shows what happened last time. */
-  suggest: boolean;
-  /** False until the user saves goals, so starter values are never passed off as theirs. */
-  goalsSet: boolean;
 };
 
 const usesPounds = () => {
@@ -34,20 +30,28 @@ const usesPounds = () => {
 
 export const defaultSettings = (): Settings => ({
   unit: usesPounds() ? 'lb' : 'kg',
-  targets: { kcal: 2000, protein: 120, carbs: 215, fat: 73 }, body: null, fromBody: false, allMicros: false,
-  schedule: null, planPrompt: true, goalWeightKg: null, usdaKey: '', theme: 'system', suggest: false, goalsSet: false,
+  targets: {}, body: null, fromBody: false, allMicros: false,
+  schedule: null, planPrompt: true, goalWeightKg: null, usdaKey: '', theme: 'system',
 });
+
+const STARTER = { kcal: 2000, protein: 120, carbs: 215, fat: 73 };
 
 export async function loadSettings(db: Db): Promise<Settings> {
   const rows = await db.getAllAsync<{ key: string; value: string }>(`SELECT key, value FROM settings WHERE key NOT IN (${STATE_KEYS.map(() => '?').join(',')})`, [...STATE_KEYS]);
-  const { workoutsPerWeek, ...saved } = Object.fromEntries(rows.map((r) => [r.key, JSON.parse(r.value) as unknown]));
+  const { workoutsPerWeek, goalsSet, suggest: _gone, ...saved } = Object.fromEntries(rows.map((r) => [r.key, JSON.parse(r.value) as unknown]));
   // Up to 1.4 a goal of 3 a week was filled in for everyone and saved along with the food goals. Only another number shows somebody chose it.
   const chosen = typeof workoutsPerWeek === 'number' && workoutsPerWeek !== 3 ? { schedule: { perWeek: workoutsPerWeek } } : {};
-  return { ...defaultSettings(), ...chosen, ...saved } as Settings;
+  const settings = { ...defaultSettings(), ...chosen, ...saved } as Settings;
+  // Up to 1.5 starter calories and macros were filled in too. `goalsSet` only exists while that version's numbers are still in place.
+  if (goalsSet != null && Object.entries(STARTER).every(([k, v]) => settings.targets[k as keyof typeof STARTER] === v)) {
+    settings.targets = Object.fromEntries(Object.entries(settings.targets).filter(([k]) => !(k in STARTER)));
+  }
+  return settings;
 }
 
 export async function saveSettings(db: Db, patch: Partial<Settings>) {
   await inOrder(db, async () => {
+    if (patch.targets) await db.runAsync("DELETE FROM settings WHERE key = 'goalsSet'", []);
     for (const [key, value] of Object.entries(patch)) {
       await db.runAsync('INSERT INTO settings(key, value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [key, JSON.stringify(value)]);
     }

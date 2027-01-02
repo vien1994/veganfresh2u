@@ -97,13 +97,13 @@ export function BarChart({ data, goal, unit, headline, sub, describe }: {
 
 export type LinePoint = { x: number; value: number; detail: string; label: string };
 
-/** One series, with optional faint raw readings behind it when the line is a trend. */
-export function LineChart({ points, raw, goal, unit, headline, sub, describe }: {
-  points: LinePoint[]; raw?: number[]; goal?: Goal; unit: string; headline: string; sub: string; describe: string;
+/** One series, through every point as it was logged. */
+export function LineChart({ points, goal, unit, headline, sub, describe }: {
+  points: LinePoint[]; goal?: Goal; unit: string; headline: string; sub: string; describe: string;
 }) {
   const t = useTheme();
   const { width, setWidth, picked, setPicked } = useChart();
-  const values = [...points.map((p) => p.value), ...(raw ?? []), ...(goal ? [goal.value] : [])];
+  const values = [...points.map((p) => p.value), ...(goal ? [goal.value] : [])];
   const lo = Math.min(...values), hi = Math.max(...values);
   const pad = (hi - lo) * 0.08 || hi * 0.02 || 1;
   const ticks = niceTicks(Math.max(0, lo - pad), hi + pad);
@@ -133,7 +133,6 @@ export function LineChart({ points, raw, goal, unit, headline, sub, describe }: 
                   <SvgText x={LEFT - 8} y={y(v) + 4} fontSize={12} fontFamily={font.regular} fill={t.soft} textAnchor="end">{label(v)}</SvgText>
                 </G>
               ))}
-              {raw?.map((v, i) => <Circle key={i} cx={x(points[i]!.x)} cy={y(v)} r={2.5} fill={t.soft} opacity={0.6} />)}
               {goal ? <Line x1={LEFT} x2={width - RIGHT} y1={y(goal.value)} y2={y(goal.value)} stroke={t.soft} strokeWidth={1.5} strokeDasharray="6 4" /> : null}
               {points.length > 1 ? <Path d={points.map((p, i) => `${i ? 'L' : 'M'}${x(p.x)},${y(p.value)}`).join(' ')} stroke={t.accent} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" fill="none" /> : null}
               {sel ? <Rect x={x(sel.x) - 0.5} y={TOP} width={1} height={H - TOP - BOTTOM} fill={t.soft} /> : null}

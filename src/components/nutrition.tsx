@@ -1,6 +1,6 @@
 import { Pressable, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
-import { targetFor, type NutritionTargets } from '../domain/goals';
+import type { NutritionTargets } from '../domain/goals';
 import { formatAmount, LABEL_ORDER, NUTRIENTS, type NutrientKey, type Nutrients, type NutrientTotals } from '../domain/nutrients';
 import { formatCount } from '../domain/units';
 import { useTheme } from '../theme';
@@ -8,15 +8,15 @@ import { Card, Icon, Meter, T, TextButton } from './ui';
 
 const MACROS = [{ key: 'protein', label: 'Protein' }, { key: 'carbs', label: 'Carbs' }, { key: 'fat', label: 'Fat' }] as const;
 
-const goalKcal = (targets: NutritionTargets) => targetFor('kcal', targets) ?? 2000;
-
-function CalorieRing({ eaten, goal }: { eaten: number; goal: number }) {
+/** Calories left of the goal. Without a goal, calories eaten. */
+function CalorieRing({ eaten, goal }: { eaten: number; goal: number | undefined }) {
   const t = useTheme();
   const size = 144, width = 14, r = (size - width) / 2, around = 2 * Math.PI * r;
-  const left = Math.round(goal) - Math.round(eaten);
-  const fraction = Math.min(1, goal > 0 ? eaten / goal : 0);
+  const left = goal ? Math.round(goal) - Math.round(eaten) : null;
+  const fraction = goal ? Math.min(1, eaten / goal) : 0;
+  const shown = formatCount(Math.abs(left ?? eaten)), word = left == null ? 'eaten' : left >= 0 ? 'left' : 'over';
   return (
-    <View accessible accessibilityLabel={`${formatCount(Math.abs(left))} calories ${left >= 0 ? 'left' : 'over'}, ${formatCount(eaten)} of ${formatCount(goal)} eaten`} style={{ width: size, height: size }}>
+    <View accessible accessibilityLabel={`${shown} calories ${word}${goal ? `, ${formatCount(eaten)} of ${formatCount(goal)} eaten` : ''}`} style={{ width: size, height: size }}>
       <Svg width={size} height={size}>
         <Circle cx={size / 2} cy={size / 2} r={r} stroke={t.line} strokeWidth={width} fill="none" />
         {fraction > 0 ? (
@@ -25,29 +25,29 @@ function CalorieRing({ eaten, goal }: { eaten: number; goal: number }) {
         ) : null}
       </Svg>
       <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
-        <T v="title" maxFontSizeMultiplier={1.1} style={{ fontSize: 33, lineHeight: 37, letterSpacing: -1 }}>{formatCount(Math.abs(left))}</T>
-        <T v="small" tone="soft" maxFontSizeMultiplier={1.1}>calories {left >= 0 ? 'left' : 'over'}</T>
+        <T v="title" maxFontSizeMultiplier={1.1} style={{ fontSize: 33, lineHeight: 37, letterSpacing: -1 }}>{shown}</T>
+        <T v="small" tone="soft" maxFontSizeMultiplier={1.1}>calories {word}</T>
       </View>
     </View>
   );
 }
 
-/** Calories and macros for the Today screen. */
+/** Calories and macros for Home. Bars only for goals somebody set. */
 export function DayCard({ totals, targets }: { totals: Nutrients; targets: NutritionTargets }) {
   const t = useTheme();
   return (
     <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 20, marginTop: 4 }}>
-      <CalorieRing eaten={totals.kcal ?? 0} goal={goalKcal(targets)} />
+      <CalorieRing eaten={totals.kcal ?? 0} goal={targets.kcal} />
       <View style={{ flex: 1, gap: 13 }}>
         {MACROS.map((m) => {
-          const eaten = totals[m.key] ?? 0, goal = targetFor(m.key, targets) ?? 0;
+          const eaten = totals[m.key] ?? 0, goal = targets[m.key];
           return (
             <View key={m.key} accessible>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginBottom: 5 }}>
                 <T v="smallStrong">{m.label}</T>
-                <T v="small" tone="soft">{Math.round(eaten)} / {Math.round(goal)} g</T>
+                <T v="small" tone="soft">{Math.round(eaten)}{goal ? ` / ${Math.round(goal)}` : ''} g</T>
               </View>
-              <Meter fraction={goal ? eaten / goal : 0} color={t[m.key]} />
+              {goal ? <Meter fraction={eaten / goal} color={t[m.key]} /> : null}
             </View>
           );
         })}
@@ -68,7 +68,7 @@ export function MicroCard({ sum, targets, all, onToggle, onPress }: { sum: Nutri
   const keys = all ? ALL_MICROS : MAIN_MICROS;
   const rows = keys.map((k) => {
     const { label, unit, kind } = NUTRIENTS[k];
-    const goal = targetFor(k, targets) ?? 0, known = sum.reported[k] ?? 0;
+    const goal = targets[k] ?? 0, known = sum.reported[k] ?? 0;
     const eaten = sum.totals[k] ?? 0, unknown = sum.count > 0 && known === 0, partial = known > 0 && known < sum.count;
     const limit = kind === 'limit', over = limit && eaten > goal;
     return {
@@ -101,12 +101,12 @@ export function MicroCard({ sum, targets, all, onToggle, onPress }: { sum: Nutri
 /** The same numbers in one line, above the food log. Opens the full nutrient list. */
 export function DayStrip({ totals, targets, onPress }: { totals: Nutrients; targets: NutritionTargets; onPress: () => void }) {
   const t = useTheme();
-  const goal = goalKcal(targets), eaten = totals.kcal ?? 0, left = Math.round(goal) - Math.round(eaten);
+  const goal = targets.kcal, eaten = totals.kcal ?? 0, left = goal ? Math.round(goal) - Math.round(eaten) : null;
   const cells = [
-    { name: left >= 0 ? 'Left' : 'Over', text: `${formatCount(Math.abs(left))} cal`, fraction: eaten / goal, color: t.accent },
+    { name: left == null ? 'Eaten' : left >= 0 ? 'Left' : 'Over', text: `${formatCount(Math.abs(left ?? eaten))} cal`, fraction: goal ? eaten / goal : null, color: t.accent },
     ...MACROS.map((m) => {
-      const g = targetFor(m.key, targets) ?? 0, v = totals[m.key] ?? 0;
-      return { name: m.label, text: `${Math.round(v)} / ${Math.round(g)}`, fraction: g ? v / g : 0, color: t[m.key] };
+      const g = targets[m.key], v = totals[m.key] ?? 0;
+      return { name: m.label, text: g ? `${Math.round(v)} / ${Math.round(g)}` : `${Math.round(v)} g`, fraction: g ? v / g : null, color: t[m.key] };
     }),
   ];
   return (
@@ -115,7 +115,7 @@ export function DayStrip({ totals, targets, onPress }: { totals: Nutrients; targ
         <View key={c.name} style={{ flex: 1 }}>
           <T v="small" tone="soft" maxFontSizeMultiplier={1.3}>{c.name}</T>
           <T v="smallStrong" numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3} style={{ marginBottom: 4 }}>{c.text}</T>
-          <Meter fraction={c.fraction} color={c.color} height={6} />
+          {c.fraction == null ? null : <Meter fraction={c.fraction} color={c.color} height={6} />}
         </View>
       ))}
     </Pressable>
@@ -136,7 +136,7 @@ export function NutritionLabel({ nutrients, targets, reported, count, hideUnknow
   const row = (k: NutrientKey) => {
     const meta = NUTRIENTS[k];
     const value = nutrients[k];
-    const target = targetFor(k, targets);
+    const target = targets[k];
     const known = reported?.[k] ?? 0;
     const partial = count != null && count > 0 && known < count;
     const pct = value != null && target ? Math.round((value / target) * 100) : null;
@@ -157,7 +157,7 @@ export function NutritionLabel({ nutrients, targets, reported, count, hideUnknow
     );
   };
   const group = (g: 'macro' | 'mineral' | 'vitamin') => keys.filter((k) => NUTRIENTS[k].group === g);
-  const kcalGoal = targetFor('kcal', targets);
+  const kcalGoal = targets.kcal;
   return (
     <>
       <Card>
@@ -165,7 +165,7 @@ export function NutritionLabel({ nutrients, targets, reported, count, hideUnknow
           <T v="heading">Calories</T>
           <T v="title">{nutrients.kcal == null ? '–' : formatCount(nutrients.kcal)}</T>
         </View>
-        <T v="small" tone="soft" style={{ marginBottom: 6 }}>{kcalGoal && nutrients.kcal != null ? `${Math.round((nutrients.kcal / kcalGoal) * 100)}% of your daily goal. Percentages below are of your goals too.` : 'Percentages are of your daily goals.'}</T>
+        <T v="small" tone="soft" style={{ marginBottom: 6 }}>{kcalGoal && nutrients.kcal != null ? `${Math.round((nutrients.kcal / kcalGoal) * 100)}% of your daily goal. Percentages below are of your goals too.` : kcalGoal ? 'Percentages are of your daily goals.' : 'Percentages are of the recommended daily amounts.'}</T>
         {group('macro').map(row)}
       </Card>
       {(['mineral', 'vitamin'] as const).map((g) => (group(g).length ? (

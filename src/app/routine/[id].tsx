@@ -2,14 +2,13 @@ import { usePreventRemove, useLocalSearchParams, useNavigation, useRouter } from
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useOverlays } from '../../components/overlays';
-import { TargetSteppers } from '../../components/TargetSteppers';
+import { Stepper } from '../../components/Stepper';
 import { Button, Card, Field, IconButton, Loading, Screen, T } from '../../components/ui';
 import { deleteRoutine, listRoutines, saveRoutine, slotsFor, type Slot } from '../../db/workouts';
 import { formatDuration } from '../../domain/units';
 import { useData } from '../../lib/data';
 import { askForExercises } from '../../lib/handoff';
 import { dataChanged } from '../../lib/live';
-import { slotSummary } from '../../lib/training';
 
 export default function EditRoutine() {
   const router = useRouter();
@@ -78,13 +77,13 @@ export default function EditRoutine() {
               <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 60 }}>
                 <View style={{ flex: 1 }}>
                   <T v="strong">{s.name}</T>
-                  <T v="small" tone="soft">{slotSummary(s)}{s.restSeconds ? `, rest ${formatDuration(s.restSeconds)}` : ''}</T>
+                  <T v="small" tone="soft">{s.restSeconds ? `Rest ${formatDuration(s.restSeconds)}` : 'No rest'}</T>
                 </View>
                 <IconButton icon={expanded ? 'chevron-up' : 'tune-variant'} label={expanded ? 'Close' : `Change ${s.name}`} onPress={() => setOpen(expanded ? null : i)} />
               </View>
               {expanded ? (
                 <View style={{ paddingBottom: 12 }}>
-                  <TargetSteppers kind={s.kind} value={s} onChange={(v) => patch(i, v)} />
+                  <Stepper label="Rest" value={s.restSeconds} min={0} max={600} step={15} format={formatDuration} onChange={(restSeconds) => patch(i, { restSeconds })} />
                   <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
                     <Button kind="secondary" icon="arrow-up" label="Up" disabled={i === 0} onPress={() => move(i, -1)} style={{ flex: 1 }} />
                     <Button kind="secondary" icon="arrow-down" label="Down" disabled={i === slots.length - 1} onPress={() => move(i, 1)} style={{ flex: 1 }} />

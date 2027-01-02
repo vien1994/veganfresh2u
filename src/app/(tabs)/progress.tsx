@@ -8,11 +8,10 @@ import { WeighIn } from '../../components/WeighIn';
 import { entriesBetween } from '../../db/foods';
 import { bodyWeights, deleteBodyWeight, setBodyWeight } from '../../db/settings';
 import { exerciseSessions, goalProgress, setsPerMuscle, trainedExercises, workoutsBetween } from '../../db/workouts';
-import { addDays, dayRange, daysBetween, longDate, relativeDay, shortDate, weekStart } from '../../domain/dates';
-import { targetFor } from '../../domain/goals';
+import { addDays, dayRange, daysBetween, longDate, relativeDay, relativeDayInline, shortDate, weekStart } from '../../domain/dates';
 import { sumNutrients } from '../../domain/nutrients';
 import { perWeek } from '../../domain/schedule';
-import { topSet, trend } from '../../domain/training';
+import { topSet } from '../../domain/training';
 import { formatCount, formatWeight, fromKg } from '../../domain/units';
 import { useData } from '../../lib/data';
 import { dataChanged, useLive } from '../../lib/live';
@@ -98,7 +97,7 @@ function Nutrition({ weeks }: { weeks: number }) {
   // Today is still being eaten, so it would drag every average down.
   const full = days.filter((d) => d.day !== today);
   const mean = (list: typeof days, k: 'kcal' | 'protein' | 'carbs' | 'fat') => (list.length ? list.reduce((s, d) => s + (d.n[k] ?? 0), 0) / list.length : null);
-  const goal = targetFor('kcal', targets) ?? 2000;
+  const goal = targets.kcal;
   const data = weeks === 4
     ? dayRange(from, today).map((d) => { const x = days.find((y) => y.day === d); return { label: shortDate(d), value: x ? Math.round(x.n.kcal ?? 0) : null, detail: longDate(d) }; })
     : Array.from({ length: weeks }, (_, i) => {
@@ -108,17 +107,17 @@ function Nutrition({ weeks }: { weeks: number }) {
       return { label: shortDate(a), value: m == null ? null : Math.round(m), detail: `Daily average, week of ${shortDate(a)}, ${plural(list.length, 'day')} logged` };
     });
   const avg = mean(full, 'kcal');
-  const near = full.filter((d) => Math.abs((d.n.kcal ?? 0) - goal) <= goal * 0.1).length;
+  const near = goal ? full.filter((d) => Math.abs((d.n.kcal ?? 0) - goal) <= goal * 0.1).length : null;
   return (
     <>
-      <Card><BarChart data={data} unit="cal" goal={{ value: goal, name: 'your goal' }} headline={avg == null ? 'First day in progress' : `${formatCount(avg)} cal a day on average`}
-        sub={full.length ? `Within 10% of goal on ${near} of ${plural(full.length, 'logged day')}` : 'Averages start tomorrow'}
-        describe={`Calories ${weeks === 4 ? 'per day' : 'per day, averaged by week'}. Average ${Math.round(avg ?? 0)}, goal ${goal}.`} /></Card>
+      <Card><BarChart data={data} unit="cal" goal={goal ? { value: goal, name: 'your goal' } : undefined} headline={avg == null ? 'First day in progress' : `${formatCount(avg)} cal a day on average`}
+        sub={!full.length ? 'Averages start tomorrow' : near == null ? `Over ${plural(full.length, 'logged day')}` : `Within 10% of goal on ${near} of ${plural(full.length, 'logged day')}`}
+        describe={`Calories ${weeks === 4 ? 'per day' : 'per day, averaged by week'}. Average ${Math.round(avg ?? 0)}${goal ? `, goal ${goal}` : ''}.`} /></Card>
       {full.length ? (
         <Section title="Daily averages" action={<TextButton label="All nutrients" onPress={() => router.push({ pathname: '/nutrients', params: { day: today, span: 'week' } })} />}>
           {(['protein', 'carbs', 'fat'] as const).map((k) => {
-            const m = mean(full, k)!, g = targetFor(k, targets)!;
-            return <Row key={k} title={k === 'carbs' ? 'Carbs' : k === 'fat' ? 'Fat' : 'Protein'} detail={`${Math.round((m / g) * 100)}% of your ${Math.round(g)} g goal`} value={`${Math.round(m)} g`} />;
+            const m = mean(full, k)!, g = targets[k];
+            return <Row key={k} title={k === 'carbs' ? 'Carbs' : k === 'fat' ? 'Fat' : 'Protein'} detail={g ? `${Math.round((m / g) * 100)}% of your ${Math.round(g)} g goal` : undefined} value={`${Math.round(m)} g`} />;
           })}
         </Section>
       ) : null}
@@ -140,18 +139,16 @@ function Body({ weeks }: { weeks: number }) {
   const from = addDays(today, -7 * weeks);
   const list = useLive(() => bodyWeights(db, from), [db, from]);
   if (!list) return <Loading />;
-  const smooth = trend(list.map((w) => ({ day: daysBetween(from, w.day), value: fromKg(w.kg, unit) })));
-  const points = list.map((w, i) => ({ x: daysBetween(from, w.day), value: +smooth[i]!.toFixed(1), label: shortDate(w.day), detail: `${longDate(w.day)}: weighed ${formatWeight(w.kg, unit, 1)}, trend ${smooth[i]!.toFixed(1)}` }));
+  const points = list.map((w) => ({ x: daysBetween(from, w.day), value: +fromKg(w.kg, unit).toFixed(1), label: shortDate(w.day), detail: longDate(w.day) }));
   const now = points[points.length - 1];
   const change = points.length > 1 ? now!.value - points[0]!.value : 0;
   const goal = goalWeightKg ? +fromKg(goalWeightKg, unit).toFixed(1) : null;
   return (
     <>
       {now ? (
-        <Card><LineChart points={points} raw={list.map((w) => fromKg(w.kg, unit))} unit={unit} goal={goal ? { value: goal, name: 'your goal' } : undefined} headline={`${now.value} ${unit} trend`}
-          sub={points.length > 1 ? `${change === 0 ? 'No change' : `${change > 0 ? 'Up' : 'Down'} ${Math.abs(change).toFixed(1)} ${unit}`} since ${points[0]!.label}${goal ? `, ${Math.abs(now.value - goal).toFixed(1)} ${unit} from goal` : ''}` : 'Weigh in again to see a trend'}
-          describe={`Body weight trend: from ${points[0]!.value} to ${now.value} ${unit}.`} />
-          <T v="small" tone="soft" style={{ marginTop: 6 }}>Dots are single weigh-ins. The line averages the last 7 days, which hides day-to-day water weight.</T></Card>
+        <Card><LineChart points={points} unit={unit} goal={goal ? { value: goal, name: 'your goal' } : undefined} headline={`${now.value} ${unit}`}
+          sub={points.length > 1 ? `${change === 0 ? 'No change' : `${change > 0 ? 'Up' : 'Down'} ${Math.abs(change).toFixed(1)} ${unit}`} since ${points[0]!.label}${goal ? `, ${Math.abs(now.value - goal).toFixed(1)} ${unit} from goal` : ''}` : `Weighed ${relativeDayInline(list[0]!.day, today)}`}
+          describe={`Body weight: from ${points[0]!.value} to ${now.value} ${unit}.`} /></Card>
       ) : <T tone="soft" style={{ paddingVertical: 16 }}>No weigh-ins in this period.</T>}
       <Button label="Weigh in" onPress={() => setOpen(true)} style={{ marginTop: 12 }} />
       {list.length ? (

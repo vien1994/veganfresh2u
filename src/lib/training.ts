@@ -23,10 +23,6 @@ export function describeSets(sets: SetValues[], kind: ExerciseKind, unit: Weight
   }).join(', ');
 }
 
-export const slotSummary = (s: { sets: number; repMin: number; repMax: number; kind: ExerciseKind }) =>
-  s.kind === 'cardio' ? `${s.repMin}–${s.repMax} min`
-  : `${s.sets} × ${s.repMin === s.repMax ? s.repMin : `${s.repMin}–${s.repMax}`}${s.kind === 'time' ? ' s' : ''}`;
-
 export const describeExercise = (e: { muscle: string; equipment: string }) => (e.muscle === e.equipment ? e.muscle : `${e.muscle}, ${e.equipment.toLowerCase()}`);
 
 /** The headline of a session: its heaviest set, longest hold, or distance. */
