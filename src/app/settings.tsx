@@ -58,7 +58,8 @@ export default function Settings() {
         <Choices label="Dark mode" value={settings.theme} onChange={(theme) => void update({ theme })} options={[{ key: 'system', label: 'Match phone' }, { key: 'light', label: 'Off' }, { key: 'dark', label: 'On' }]} />
       </Section>
       <Section>
-        <Row icon="human-male-height" title="Body info" detail={settings.body && settings.fromBody ? 'Your goals are worked out from this' : 'Works out your calories, macros, vitamins and minerals'} onPress={() => router.push('/body')} />
+        <Row icon="playlist-check" title="Guided setup" detail="A few questions to work out your calories and macros" onPress={() => router.push('/setup')} />
+        {settings.body ? <Row icon="human-male-height" title="Body info" detail={settings.fromBody ? 'Your goals are worked out from this' : 'Age, height, weight, activity and goal'} onPress={() => router.push('/body')} /> : null}
         <Row icon="target" title="Food and weight goals" detail="Calories, macros, vitamins, minerals and body weight" onPress={() => router.push('/goals')} />
         <Row icon="calendar-check-outline" title="Workout schedule and goals" detail={settings.schedule ? describeSchedule(settings.schedule) : 'Not set yet'} onPress={() => router.push('/plan')} />
       </Section>

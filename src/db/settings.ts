@@ -1,4 +1,4 @@
-import type { Body, NutritionTargets } from '../domain/goals';
+import type { Activity, Body, NutritionTargets } from '../domain/goals';
 import type { WeightUnit } from '../domain/units';
 import { addDays, toDay, type Day } from '../domain/dates';
 import type { Schedule } from '../domain/schedule';
@@ -17,6 +17,8 @@ export type Settings = {
   fromBody: boolean;
   /** Null until chosen. Nothing may show a workout goal before that. */
   schedule: Schedule | null;
+  /** False only on a new install, which then starts with the setup questions. */
+  setupDone: boolean;
   /** Home still offers to set up a schedule and goals. */
   planPrompt: boolean;
   goalWeightKg: number | null;
@@ -31,9 +33,11 @@ const usesPounds = () => {
 export const defaultSettings = (): Settings => ({
   unit: usesPounds() ? 'lb' : 'kg',
   targets: {}, body: null, fromBody: false, allMicros: false,
-  schedule: null, planPrompt: true, goalWeightKg: null, usdaKey: '', theme: 'system',
+  setupDone: false, schedule: null, planPrompt: true, goalWeightKg: null, usdaKey: '', theme: 'system',
 });
 
+/** Activity levels up to 1.6 counted training days. These are the levels whose examples match them. */
+const OLD_ACTIVITY: Record<string, Activity> = { sedentary: 'inactive', light: 'inactive', moderate: 'low', high: 'low' };
 const STARTER = { kcal: 2000, protein: 120, carbs: 215, fat: 73 };
 
 export async function loadSettings(db: Db): Promise<Settings> {
@@ -45,6 +49,12 @@ export async function loadSettings(db: Db): Promise<Settings> {
   // Up to 1.5 starter calories and macros were filled in too. `goalsSet` only exists while that version's numbers are still in place.
   if (goalsSet != null && Object.entries(STARTER).every(([k, v]) => settings.targets[k as keyof typeof STARTER] === v)) {
     settings.targets = Object.fromEntries(Object.entries(settings.targets).filter(([k]) => !(k in STARTER)));
+  }
+  if (settings.body) settings.body = { ...settings.body, activity: OLD_ACTIVITY[settings.body.activity] ?? settings.body.activity };
+  // Anyone who used the app before setup existed is past it, and so is a restored backup.
+  if (saved.setupDone == null) {
+    const used = rows.length > 0 || await db.getFirstAsync('SELECT 1 FROM log_entries UNION ALL SELECT 1 FROM workouts UNION ALL SELECT 1 FROM body_weights LIMIT 1', []);
+    settings.setupDone = !!used;
   }
   return settings;
 }

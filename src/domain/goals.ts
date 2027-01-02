@@ -1,43 +1,92 @@
 import { daysBetween, type Day } from './dates';
+import { toKg, type WeightUnit } from './units';
 import { NUTRIENT_KEYS, NUTRIENTS, type NutrientKey } from './nutrients';
 
 export type NutritionTargets = Partial<Record<NutrientKey, number>>;
 
 export type Sex = 'male' | 'female';
-export type Activity = 'sedentary' | 'light' | 'moderate' | 'high';
+export type Activity = 'inactive' | 'low' | 'active' | 'very';
+export type Aim = 'lose' | 'maintain' | 'gain';
 export type BodyInputs = {
   sex: Sex; age: number; heightCm: number; weightKg: number; activity: Activity;
   /** Negative to lose, positive to gain. */
   kgPerWeek: number;
 };
 
-const ACTIVITY_FACTOR: Record<Activity, number> = { sedentary: 1.2, light: 1.375, moderate: 1.55, high: 1.725 };
+/** The energy equations and the vitamin tables below both start here. */
+export const MIN_AGE = 19;
+
+/**
+ * Calories that keep a weight steady, fitted by the National Academies to energy use measured with doubly labeled water.
+ * Dietary Reference Intakes for Energy (2023), table S-1: nationalacademies.org/read/26818/chapter/2
+ * Each line is a constant, then what every cm and kg adds. Not for pregnancy or breastfeeding, which have their own.
+ */
+const ENERGY: Record<Sex, { perYear: number } & Record<Activity, [base: number, perCm: number, perKg: number]>> = {
+  male: { perYear: 10.83, inactive: [753.07, 6.5, 14.1], low: [581.47, 8.3, 14.94], active: [1004.82, 6.52, 15.91], very: [-517.88, 15.61, 19.11] },
+  female: { perYear: 7.01, inactive: [584.9, 5.72, 11.71], low: [575.77, 6.6, 12.14], active: [710.25, 6.54, 12.34], very: [511.83, 9.07, 12.56] },
+};
+export function energyNeed(b: Omit<BodyInputs, 'kgPerWeek'>): number {
+  const [base, perCm, perKg] = ENERGY[b.sex][b.activity];
+  return base - ENERGY[b.sex].perYear * b.age + perCm * b.heightCm + perKg * b.weightKg;
+}
+
+/** 3,500 per pound. */
 const KCAL_PER_KG = 7700;
 /** Below these, general guidance is to diet only with a clinician. */
 export const MIN_KCAL: Record<Sex, number> = { female: 1200, male: 1500 };
+/**
+ * Grams per kg of body weight. 1.6 is where more stops adding muscle on average (Morton 2018), and 1.4 to 2.0 is the range the
+ * International Society of Sports Nutrition gives for training (2017). Highest while losing, when muscle is easiest to lose.
+ */
+export const PROTEIN_PER_KG: Record<Aim, number> = { lose: 2, maintain: 1.6, gain: 1.8 };
 
-/** Resting energy, Mifflin-St Jeor (1990). */
-export const restingKcal = (b: Pick<BodyInputs, 'sex' | 'age' | 'heightCm' | 'weightKg'>) =>
-  10 * b.weightKg + 6.25 * b.heightCm - 5 * b.age + (b.sex === 'male' ? 5 : -161);
+export const aimOf = (kgPerWeek: number): Aim => (kgPerWeek < 0 ? 'lose' : kgPerWeek > 0 ? 'gain' : 'maintain');
 
 export type Suggestion = {
   maintenance: number;
   targets: { kcal: number; protein: number; carbs: number; fat: number };
-  /** The requested rate would have gone below MIN_KCAL. */
-  raisedToMinimum: boolean;
+  /** Losing this fast would need less than MIN_KCAL. Never save these targets. */
+  tooLow: boolean;
 };
 
 const round = (n: number, step: number) => Math.round(n / step) * step;
 
-/** Protein 1.8 g/kg capped at 35% of calories, fat 30%, carbs the rest. */
+/** Protein by weight but at most 35% of calories, fat 30%, carbs the rest. All inside the ranges for healthy adults. */
 export function suggestTargets(b: BodyInputs): Suggestion {
-  const maintenance = restingKcal(b) * ACTIVITY_FACTOR[b.activity];
-  const wanted = maintenance + (b.kgPerWeek * KCAL_PER_KG) / 7;
-  const kcal = round(Math.max(wanted, MIN_KCAL[b.sex]), 10);
-  const protein = round(Math.min(1.8 * b.weightKg, (0.35 * kcal) / 4), 5);
+  const maintenance = energyNeed(b);
+  const kcal = round(maintenance + (b.kgPerWeek * KCAL_PER_KG) / 7, 10);
+  const protein = round(Math.min(PROTEIN_PER_KG[aimOf(b.kgPerWeek)] * b.weightKg, (0.35 * kcal) / 4), 5);
   const fat = round((0.3 * kcal) / 9, 1);
   const carbs = Math.round((kcal - protein * 4 - fat * 9) / 4);
-  return { maintenance: round(maintenance, 10), targets: { kcal, protein, carbs, fat }, raisedToMinimum: wanted < MIN_KCAL[b.sex] };
+  return { maintenance: round(maintenance, 10), targets: { kcal, protein, carbs, fat }, tooLow: b.kgPerWeek < 0 && kcal < MIN_KCAL[b.sex] };
+}
+
+/** Under the healthy range for the height (BMI 18.5), where the app does not help anyone lose more. */
+export const underweight = (heightCm: number, weightKg: number) => weightKg / (heightCm / 100) ** 2 < 18.5;
+
+/** Shares of body weight a week. Losing faster costs more muscle (Helms 2014); gaining faster adds mostly fat (Helms 2023). */
+const QUICK = { lose: 0.01, gain: 0.005 };
+const PACES: Record<WeightUnit, Record<'lose' | 'gain', [amount: number, label: string][]>> = {
+  lb: { lose: [[0.5, '½ lb'], [1, '1 lb'], [1.5, '1½ lb'], [2, '2 lb']], gain: [[0.25, '¼ lb'], [0.5, '½ lb'], [0.75, '¾ lb']] },
+  kg: { lose: [[0.25, '0.25 kg'], [0.5, '0.5 kg'], [0.75, '0.75 kg'], [1, '1 kg']], gain: [[0.1, '0.1 kg'], [0.2, '0.2 kg'], [0.35, '0.35 kg']] },
+};
+export type Pace = { kgPerWeek: number; label: string; kcal: number; /** Too few calories to offer. */ tooLow: boolean; quick: boolean };
+
+/** How fast someone could go, with what each speed means in calories. */
+export function paces(b: Omit<BodyInputs, 'kgPerWeek'>, aim: 'lose' | 'gain', unit: WeightUnit): Pace[] {
+  return PACES[unit][aim].map(([amount, label]) => {
+    const kg = toKg(amount, unit), kgPerWeek = aim === 'lose' ? -kg : kg;
+    const { targets, tooLow } = suggestTargets({ ...b, kgPerWeek });
+    return { kgPerWeek, label, kcal: targets.kcal, tooLow, quick: kg > QUICK[aim] * b.weightKg };
+  });
+}
+
+/** The listed speed a saved one stands for, whatever unit it was picked in. */
+export function nearestPace(list: Pace[], kgPerWeek: number | null): Pace | undefined {
+  if (kgPerWeek == null) return undefined;
+  const off = (p: Pace) => Math.abs(p.kgPerWeek - kgPerWeek);
+  const near = [...list].sort((a, b) => off(a) - off(b))[0];
+  return near && off(near) < 0.06 ? near : undefined;
 }
 
 /** What the app knows about someone's body. Weight is not here: it comes from the weigh-ins, so it is kept in one place. */
@@ -83,8 +132,7 @@ const RECOMMENDED: Partial<Record<NutrientKey, Record<Sex, ByAge>>> = {
 export function defaultTarget(key: NutrientKey, body: Body | null, kcal: number | null, now: Day): number | null {
   const age = body ? ageNow(body, now) : 0;
   const { dv } = NUTRIENTS[key];
-  // The adult tables start at 19.
-  if (!body || age < 19) return dv;
+  if (!body || age < MIN_AGE) return dv;
   // Both come as a share of calories: 14 g of fiber per 1,000, and the FDA's 20 g of saturated fat per 2,000.
   if (key === 'fiber' && kcal) return Math.round((kcal * 14) / 1000);
   if (key === 'satFat' && kcal) return Math.round(kcal / 100);

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { checkDigit, expandUpcE, normalizeBarcode, sameBarcode, usdaBarcodeForms } from '../src/domain/barcode';
 import { defaultChoice, describeAmount, nutrientsFor, portionsFor, type Food } from '../src/domain/food';
-import { ageNow, defaultTarget, resolveGoals, restingKcal, suggestFor, suggestTargets, type Body } from '../src/domain/goals';
+import { ageNow, defaultTarget, energyNeed, nearestPace, paces, resolveGoals, suggestFor, suggestTargets, underweight, type Body, type Sex } from '../src/domain/goals';
 import { caloriesLookWrong, formatAmount, NUTRIENT_KEYS, sumNutrients } from '../src/domain/nutrients';
 import { parseOffProduct } from '../src/api/openFoodFacts';
 import { parseFdcFood } from '../src/api/usda';
@@ -123,26 +123,48 @@ describe('USDA branded foods', () => {
 });
 
 describe('calorie targets', () => {
-  const man = { sex: 'male', age: 30, heightCm: 180, weightKg: 80, activity: 'moderate', kgPerWeek: 0 } as const;
-  it('matches Mifflin-St Jeor by hand', () => {
-    expect(restingKcal(man)).toBe(10 * 80 + 6.25 * 180 - 5 * 30 + 5); // 1780
-    expect(suggestTargets(man).maintenance).toBe(2760);
+  // National Academies, Dietary Reference Intakes for Energy (2023), tables M-3 and M-4, United States. They use ages 25, 40, 60 and 80.
+  const published: [Sex, age: number, cm: number, kg: number, inactive: number, low: number, active: number, very: number][] = [
+    ['male', 25, 176.1, 68.5, 2593, 2796, 2972, 3269], ['male', 40, 175.7, 84.9, 2659, 2875, 3068, 3414], ['male', 60, 175.3, 104.2, 2712, 2943, 3156, 3560], ['male', 80, 170.5, 65.8, 1923, 2113, 2297, 2535],
+    ['female', 25, 162.8, 57.6, 2015, 2174, 2310, 2536], ['female', 40, 162.1, 71.6, 2070, 2234, 2374, 2601], ['female', 60, 160.5, 91.2, 2150, 2322, 2465, 2692], ['female', 80, 157.2, 54.8, 1565, 1717, 1854, 2065],
+  ];
+  it.each(published)('matches the published table for a %s of %i, %f cm and %f kg', (sex, age, heightCm, weightKg, ...kcal) => {
+    (['inactive', 'low', 'active', 'very'] as const).forEach((activity, i) => expect(Math.abs(energyNeed({ sex, age, heightCm, weightKg, activity }) - kcal[i]!)).toBeLessThan(2));
   });
-  it('macros add up to the calories', () => {
-    const { targets: t } = suggestTargets({ ...man, kgPerWeek: -0.45 });
-    expect(Math.abs(t.protein * 4 + t.carbs * 4 + t.fat * 9 - t.kcal)).toBeLessThanOrEqual(4);
-    expect(t.protein).toBe(145);
+  const man = { sex: 'male', age: 30, heightCm: 180, weightKg: 80, activity: 'low', kgPerWeek: 0 } as const;
+  const woman = { sex: 'female', age: 60, heightCm: 152, weightKg: 50, activity: 'inactive', kgPerWeek: 0 } as const;
+  it('takes a pound a week as 500 calories a day', () => {
+    const [same, less] = [suggestTargets(man), suggestTargets({ ...man, kgPerWeek: -0.45359237 })];
+    expect(same.targets.kcal).toBe(same.maintenance);
+    expect(same.targets.kcal - less.targets.kcal).toBe(500);
   });
-  it('never suggests below the minimum', () => {
-    const s = suggestTargets({ sex: 'female', age: 60, heightCm: 152, weightKg: 50, activity: 'sedentary', kgPerWeek: -0.7 });
-    expect(s.targets.kcal).toBe(1200);
-    expect(s.raisedToMinimum).toBe(true);
+  it('sets protein by goal, under 35% of calories, and macros that add up', () => {
+    expect([-0.45, 0, 0.2].map((kgPerWeek) => suggestTargets({ ...man, kgPerWeek }).targets.protein)).toEqual([160, 130, 145]);
+    for (const b of [man, woman, { ...man, weightKg: 160, kgPerWeek: -0.9 }]) {
+      const { targets: t } = suggestTargets(b);
+      expect(Math.abs(t.protein * 4 + t.carbs * 4 + t.fat * 9 - t.kcal)).toBeLessThanOrEqual(4);
+      expect(t.protein * 4).toBeLessThanOrEqual(t.kcal * 0.35 + 10);
+    }
   });
+  it('says what each speed takes, and blocks the ones that go too low', () => {
+    const list = paces(woman, 'lose', 'lb');
+    expect(list.map((p) => [p.label, p.tooLow])).toEqual([['½ lb', false], ['1 lb', true], ['1½ lb', true], ['2 lb', true]]);
+    expect(list.filter((p) => !p.tooLow).every((p) => p.kcal >= 1200)).toBe(true);
+    expect(paces(man, 'lose', 'lb').map((p) => p.quick)).toEqual([false, false, false, true]);
+    expect(paces({ ...woman, age: 90, weightKg: 40 }, 'gain', 'kg').some((p) => p.tooLow)).toBe(false);
+  });
+  it('finds a saved speed in either unit', () => {
+    expect(nearestPace(paces(man, 'lose', 'lb'), -0.45)?.label).toBe('1 lb');
+    expect(nearestPace(paces(man, 'lose', 'kg'), -0.45)?.label).toBe('0.5 kg');
+    expect(nearestPace(paces(man, 'gain', 'lb'), 0.225)?.label).toBe('½ lb');
+    expect(nearestPace(paces(man, 'lose', 'lb'), null)).toBeUndefined();
+  });
+  it('knows when a weight is already low', () => expect([underweight(175, 56), underweight(175, 57)]).toEqual([true, false]));
 });
 
 describe('goals from body info', () => {
   const now = '2027-01-01';
-  const body = (sex: 'male' | 'female', age: number): Body => ({ sex, age, ageOn: now, heightCm: 175, activity: 'moderate', kgPerWeek: 0 });
+  const body = (sex: 'male' | 'female', age: number): Body => ({ sex, age, ageOn: now, heightCm: 175, activity: 'low', kgPerWeek: 0 });
   const forBody = (k: Parameters<typeof defaultTarget>[0], sex: 'male' | 'female', age: number) => defaultTarget(k, body(sex, age), 2500, now);
 
   it('uses the recommended intake for sex and age', () => {
