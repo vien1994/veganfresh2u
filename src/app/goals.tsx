@@ -1,24 +1,24 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
+import { MACROS, MacroFields, macrosOk } from '../components/MacroFields';
 import { useOverlays } from '../components/overlays';
 import { Button, Field, Row, Screen, Section, T, TextButton } from '../components/ui';
 import { today } from '../domain/dates';
-import { ageNow, defaultTarget, type NutritionTargets } from '../domain/goals';
+import { ageNow, defaultTarget, MIN_AGE, type NutritionTargets } from '../domain/goals';
 import { NUTRIENTS, type NutrientKey } from '../domain/nutrients';
 import { describeSchedule } from '../domain/schedule';
-import { formatCount, formatWeight, parseNumber, toKg } from '../domain/units';
+import { formatWeight, parseNumber, toKg } from '../domain/units';
 import { useData } from '../lib/data';
 
-const MACROS: NutrientKey[] = ['protein', 'carbs', 'fat'];
-const OTHERS = (Object.keys(NUTRIENTS) as NutrientKey[]).filter((k) => k !== 'kcal' && !MACROS.includes(k) && NUTRIENTS[k].dv != null);
+const OTHERS = (Object.keys(NUTRIENTS) as NutrientKey[]).filter((k) => k !== 'kcal' && !(MACROS as NutrientKey[]).includes(k) && NUTRIENTS[k].dv != null);
 
 export default function Goals() {
   const router = useRouter();
   const { settings, update } = useData();
   const { toast } = useOverlays();
   // Remounts with the new numbers after the body info is saved.
-  return <Form key={JSON.stringify([settings.targets, settings.body])} settings={settings} update={update} done={() => { toast('Goals saved'); router.back(); }} openBody={() => router.push('/body')} openPlan={() => router.push('/plan')} />;
+  return <Form key={JSON.stringify([settings.targets, settings.body])} settings={settings} update={update} done={() => { toast('Goals saved'); router.back(); }} openBody={() => router.push(settings.body ? '/body' : '/setup')} openPlan={() => router.push('/plan')} />;
 }
 
 function Form({ settings, update, done, openBody, openPlan }: Pick<ReturnType<typeof useData>, 'settings' | 'update'> & { done: () => void; openBody: () => void; openPlan: () => void }) {
@@ -31,15 +31,12 @@ function Form({ settings, update, done, openBody, openPlan }: Pick<ReturnType<ty
 
   const num = (k: NutrientKey) => parseNumber(text[k] ?? '');
   const bad = (s: string | undefined) => !!s?.trim() && !parseNumber(s);
-  const fromMacros = 4 * (num('protein') ?? 0) + 4 * (num('carbs') ?? 0) + 9 * (num('fat') ?? 0);
   const kcal = num('kcal') ?? 0;
-  const allMacros = MACROS.every((k) => num(k) != null);
-  const mismatch = kcal > 0 && Math.abs(fromMacros - kcal) > Math.max(50, kcal * 0.05);
 
   const save = async () => {
     setChecked(true);
     if (OTHERS.some((k) => bad(text[k]))) setAll(true);
-    if (bad(weight) || (['kcal', ...MACROS, ...OTHERS] as NutrientKey[]).some((k) => bad(text[k]))) return;
+    if (bad(weight) || !macrosOk(text) || OTHERS.some((k) => bad(text[k]))) return;
     const targets: NutritionTargets = {};
     for (const k of ['kcal' as const, ...MACROS, ...OTHERS]) { const v = num(k); if (v) targets[k] = v; }
     const w = parseNumber(weight);
@@ -52,18 +49,12 @@ function Form({ settings, update, done, openBody, openPlan }: Pick<ReturnType<ty
   return (
     <Screen back title="Goals" footer={<Button label="Save goals" onPress={() => void save()} />}>
       <Section title="Food, per day">
-        <Button kind="secondary" icon="human-male-height" label={body ? 'Change body info' : 'Work it out from my body info'} onPress={openBody} />
-        <Field style={{ marginTop: 16 }} label="Calories" value={text.kcal ?? ''} onChangeText={set('kcal')} keyboardType="number-pad" suffix="cal" error={checked && bad(text.kcal) ? 'Enter a number, or leave it empty.' : null} />
-        <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
-          {MACROS.map((k) => <Field key={k} style={{ flex: 1 }} label={k === 'carbs' ? 'Carbs' : k === 'fat' ? 'Fat' : 'Protein'} value={text[k] ?? ''} onChangeText={set(k)} keyboardType="number-pad" suffix="g" error={checked && bad(text[k]) ? 'Not a number' : null} />)}
-        </View>
-        <T v="small" tone="soft" style={{ marginTop: 8 }}>
-          {!allMacros ? 'Leave any of these empty to track it without a goal.' : mismatch ? `These macros add up to ${formatCount(fromMacros)} calories, not ${formatCount(kcal)}.` : `Macros add up to ${formatCount(fromMacros)} calories.`}
-        </T>
+        <Button kind="secondary" icon="human-male-height" label={body ? 'Change body info' : 'Work these out for me'} onPress={openBody} />
+        <MacroFields text={text} onChange={(k, v) => set(k)(v)} checked={checked} style={{ marginTop: 16 }} />
         <TextButton label={all ? 'Hide vitamins, minerals and limits' : 'Vitamins, minerals and limits'} onPress={() => setAll(!all)} />
         {all ? (
           <View>
-            <T v="small" tone="soft" style={{ marginBottom: 8 }}>{body && ageNow(body, now) >= 19 ? 'Empty fields use the amount in grey, recommended for your age, sex and calories.' : `Empty fields use the FDA Daily Value, shown in grey.${body ? '' : ' Add your body info to fit them to you.'}`}</T>
+            <T v="small" tone="soft" style={{ marginBottom: 8 }}>{body && ageNow(body, now) >= MIN_AGE ? 'Empty fields use the amount in grey, recommended for your age, sex and calories.' : `Empty fields use the FDA Daily Value, shown in grey.${body ? '' : ' Add your body info to fit them to you.'}`}</T>
             {OTHERS.some((k) => text[k]?.trim()) ? <TextButton label="Clear mine and use the defaults" onPress={() => setText((o) => ({ kcal: o.kcal, protein: o.protein, carbs: o.carbs, fat: o.fat }))} /> : null}
             {OTHERS.map((k) => (
               <View key={k}>

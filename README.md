@@ -46,7 +46,9 @@ Rest alerts with the screen off need a real build. In Expo Go the timer only run
 - **Missing is not zero.** A nutrient nobody reported stays absent, and totals say how many foods listed it.
 - **History is frozen.** Each log entry copies its nutrients, so correcting a food never changes past days.
 - **Training is a log, not a session.** There is nothing to start, finish or resume: `logSet` adds a set to a day and saves it. Workouts and Timer share one day through `useDayLog`. Exercises without sets yet are kept aside as `pending`, so they never count as training.
-- **Nothing is suggested.** The app shows what was logged and what the user set. No planned weights or reps, no projections, no smoothed numbers, no nudges. The one estimate is the calorie goal on Body info, which people ask for by filling it in.
+- **Nothing is suggested.** The app shows what was logged and what the user set. No planned weights or reps, no projections, no smoothed numbers, no nudges. The one estimate is the calorie goal people ask for in setup or on Body info.
+- **Setup runs once, on a new install.** `setupDone` stays false until the questions are answered or skipped; any earlier data counts as done. Setup and Body info share `useBodyForm` and `goalForm`, so they always agree.
+- **Calorie goals** use the National Academies' 2023 energy equations (`energyNeed`), tested against their published tables. Speeds that would go under 1,200 or 1,500 calories are never offered, nor is losing weight when already underweight.
 - **Calories and macros have no default.** `settings.targets` holds what the user set. `goals` from `useData` adds recommended amounts for vitamins, minerals, fiber and limits only, from their body info or the FDA Daily Values. Weight lives only in the weigh-ins. Goals never move by themselves.
 - **No goal appears until someone sets it.** `settings.schedule` is null until chosen on Schedule and goals, and Home offers to set it up.
 - **Writes go through `inOrder`.** One connection is shared, so overlapping transactions would fail.

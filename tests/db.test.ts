@@ -274,6 +274,28 @@ describe('food goals', () => {
   });
 });
 
+describe('setup', () => {
+  it('is only for a new install', async () => {
+    expect((await loadSettings(db)).setupDone).toBe(false);
+    await saveSettings(db, { setupDone: true });
+    expect((await loadSettings(db)).setupDone).toBe(true);
+  });
+  it('leaves people who already use the app alone', async () => {
+    await setBodyWeight(db, '2026-12-31', 80);
+    expect((await loadSettings(db)).setupDone).toBe(true);
+    const other = await freshDb();
+    await saveSettings(other, { theme: 'dark' });
+    expect((await loadSettings(other)).setupDone).toBe(true);
+  });
+  it('reads activity saved by an older version', async () => {
+    const body = { sex: 'male', age: 30, ageOn: '2026-12-31', heightCm: 180, activity: 'moderate', kgPerWeek: -0.45 };
+    await db.runAsync("INSERT INTO settings(key, value) VALUES('body', ?)", [JSON.stringify(body)]);
+    expect((await loadSettings(db)).body).toEqual({ ...body, activity: 'low' });
+    await saveSettings(db, { body: { ...body, sex: 'male', activity: 'very' } });
+    expect((await loadSettings(db)).body?.activity).toBe('very');
+  });
+});
+
 describe('what is going on right now', () => {
   it('remembers a running set and lined-up exercises, out of settings and backups', async () => {
     const set = { exerciseId: 3, startedAt: 1, stoppedAt: null, warmup: false, weightKg: 60 };

@@ -62,7 +62,7 @@ export default function Home() {
       <Stat label="Calories and macros today. Open food" onPress={() => router.navigate({ pathname: '/food', params: { day, at: Date.now() } })}>
         <DayCard totals={todays.totals} targets={goals} />
       </Stat>
-      {goals.kcal == null ? <TextButton label="Set calorie and macro goals" onPress={() => router.push('/goals')} style={{ paddingHorizontal: 8, marginBottom: -8 }} /> : null}
+      {goals.kcal == null ? <TextButton label="Set calorie and macro goals" onPress={() => router.push('/setup')} style={{ paddingHorizontal: 8, marginBottom: -8 }} /> : null}
 
       {!schedule && settings.planPrompt ? (
         <Card style={{ gap: 6, paddingBottom: 10 }}>
