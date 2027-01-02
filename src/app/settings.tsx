@@ -1,6 +1,6 @@
 import { isRunningInExpoGo } from 'expo';
 import * as DocumentPicker from 'expo-document-picker';
-import { File, Paths } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 import { useRouter } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
@@ -8,18 +8,26 @@ import { Linking, Platform, View } from 'react-native';
 import { useOverlays } from '../components/overlays';
 import { Button, Choices, Field, Row, Screen, Section, T, TextButton } from '../components/ui';
 import { APP_VERSION } from '../config';
-import { exportBackup, importBackup } from '../db/backup';
+import { eraseEverything, exportBackup, importBackup } from '../db/backup';
 import { today } from '../domain/dates';
 import { HEALTH_KINDS, HEALTH_NAMES } from '../domain/health';
 import { describeSchedule } from '../domain/schedule';
 import { useData } from '../lib/data';
+import { cancelRestAlert } from '../lib/restTimer';
+
+/** Saving and restoring leave copies in the app's cache. */
+function deleteCachedBackups() {
+  try {
+    for (const f of new Directory(Paths.cache).list()) if (f.name.startsWith('tare-backup-') || f.name === 'DocumentPicker') f.delete();
+  } catch { /* Android clears the cache by itself */ }
+}
 
 export default function Settings() {
   const router = useRouter();
   const { db, settings, update, reload } = useData();
   const { ask, toast } = useOverlays();
   const [key, setKey] = useState(settings.usdaKey);
-  const [busy, setBusy] = useState<'export' | 'import' | null>(null);
+  const [busy, setBusy] = useState<'export' | 'import' | 'erase' | null>(null);
   const fail = (what: string) => (e: unknown) => toast(e instanceof Error ? e.message : `${what} failed. Try again.`);
 
   const save = async () => {
@@ -46,6 +54,26 @@ export default function Settings() {
       });
     } catch (e) { fail('Restore')(e); }
   };
+  const erase = async () => {
+    setBusy('erase');
+    try {
+      await eraseEverything(db);
+      await cancelRestAlert();
+      deleteCachedBackups();
+      await reload();
+      // Home sends a new install to setup.
+      if (router.canDismiss()) router.dismissAll(); else router.replace('/');
+      toast('Everything was erased');
+    } catch (e) { fail('Erasing')(e); setBusy(null); }
+  };
+  // Erase comes first in this prompt so that a double tap cannot land on the button of the next one.
+  const askToErase = () => ask({
+    title: 'Erase everything?', message: 'This deletes all your food, workouts, weights, goals and settings from this phone. Tare starts over like a new install.',
+    actions: [
+      { label: 'Erase everything', danger: true, run: () => ask({ title: 'Are you sure?', message: 'There is no undo. Without a saved backup, your data is gone for good.', actions: [{ label: 'Yes, erase it all', danger: true, run: () => void erase() }] }) },
+      { label: 'Save a backup first', icon: 'export-variant', run: () => void save() },
+    ],
+  });
   const exactAlarms = async () => {
     const N = await import('expo-notifications');
     const now = await N.getExactAlarmPermissionsAsync();
@@ -91,6 +119,10 @@ export default function Settings() {
         <T v="small" tone="soft">Common foods: USDA National Nutrient Database for Standard Reference, Release 28 (2015). Brands: USDA FoodData Central. Barcodes: Open Food Facts contributors, under the Open Database License, then USDA.</T>
         <TextButton label="Open Food Facts license" onPress={() => void Linking.openURL('https://opendatacommons.org/licenses/odbl/1-0/')} />
         <T v="small" tone="soft">Tare {APP_VERSION}</T>
+      </Section>
+      <Section title="Start over">
+        <T tone="soft" style={{ marginBottom: 12 }}>Erases everything in Tare. Backups you saved elsewhere and data in Health Connect stay.</T>
+        <Button kind="danger" label="Erase everything" busy={busy === 'erase'} onPress={askToErase} />
       </Section>
     </Screen>
   );

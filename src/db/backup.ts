@@ -1,3 +1,4 @@
+import { inOrder } from './inOrder';
 import { migrate, SCHEMA_VERSION } from './schema';
 import { PHONE_KEYS, STATE_KEYS } from './settings';
 import type { Db, SqlValue } from './types';
@@ -37,4 +38,10 @@ export async function importBackup(db: Db, json: string): Promise<void> {
     for (const k of keep) await db.runAsync('INSERT OR REPLACE INTO settings(key, value) VALUES(?,?)', [k.key, k.value]);
   });
   await migrate(db); // re-adds built-in exercises an older backup lacks
+}
+
+/** Back to a new install: every log, food, weight, goal and setting. All of it goes or none of it does. */
+export async function eraseEverything(db: Db): Promise<void> {
+  await inOrder(db, async () => { for (const t of [...TABLES].reverse()) await db.runAsync(`DELETE FROM ${t}`, []); });
+  await migrate(db); // the built-in exercises
 }
