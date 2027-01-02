@@ -32,7 +32,7 @@ export default function Progress() {
   return (
     <Screen tab title="Progress" headerBelow={(
       <View style={{ paddingHorizontal: 16 }}>
-        <Choices label="View" value={tab} onChange={setTab} options={[{ key: 'training', label: 'Training' }, { key: 'nutrition', label: 'Nutrition' }, { key: 'body', label: 'Body weight' }, ...(activity ? [{ key: 'activity' as const, label: devices.steps && devices.sleep ? 'Steps and sleep' : devices.steps ? 'Steps' : 'Sleep' }] : [])]} />
+        <Choices label="View" value={tab} onChange={setTab} options={[{ key: 'training', label: 'Training' }, { key: 'nutrition', label: 'Nutrition' }, { key: 'body', label: 'Body weight' }, ...(activity ? [{ key: 'activity' as const, label: devices.steps && devices.sleep ? 'Activity' : devices.steps ? 'Steps' : 'Sleep' }] : [])]} />
       </View>
     )}>
       <View style={{ marginBottom: -4 }}><Choices label="Period" value={weeks} onChange={setWeeks} options={RANGES} /></View>
