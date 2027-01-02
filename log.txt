@@ -1,0 +1,11 @@
+ok   new install 
+ok   has data before ['Home', 'Saturday, Jan 2', 'Settings', '\U000f1542', 'Calories and macros today. Open food', '55 calories eaten', '55', 'calories eaten']
+ok   first prompt 
+ok   phone back closes the prompt 
+ok   second prompt 
+ok   lands on setup ['Step 1 of 5', 'Welcome to Tare', 'What’s your goal?', 'Tare can work out daily calories and macros for you. You can change everything later in Settings.', 'Lose weight. Eat less than you burn, with enough protein to keep muscle', '\U000f0533']
+ok   back does not show old screens ['At a glance', 'Sat, Jan 2', 'Gmail', 'Photos', 'YouTube', 'Home']
+ok   still new after a restart 
+ok   empty Home 
+ok   exercises are back 
+ok   no native crash 
