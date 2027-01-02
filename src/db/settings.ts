@@ -1,6 +1,7 @@
 import type { Activity, Body, NutritionTargets } from '../domain/goals';
 import type { WeightUnit } from '../domain/units';
 import { addDays, toDay, type Day } from '../domain/dates';
+import type { HealthKind } from '../domain/health';
 import type { Schedule } from '../domain/schedule';
 import { inOrder } from './inOrder';
 import type { Db } from './types';
@@ -23,6 +24,8 @@ export type Settings = {
   planPrompt: boolean;
   goalWeightKg: number | null;
   usdaKey: string;
+  /** What to read from the phone, watch or scale. Empty until someone turns one on. */
+  devices: Partial<Record<HealthKind, boolean>>;
   theme: 'system' | 'light' | 'dark';
 };
 
@@ -33,7 +36,7 @@ const usesPounds = () => {
 export const defaultSettings = (): Settings => ({
   unit: usesPounds() ? 'lb' : 'kg',
   targets: {}, body: null, fromBody: false, allMicros: false,
-  setupDone: false, schedule: null, planPrompt: true, goalWeightKg: null, usdaKey: '', theme: 'system',
+  setupDone: false, schedule: null, planPrompt: true, goalWeightKg: null, usdaKey: '', devices: {}, theme: 'system',
 });
 
 /** Activity levels up to 1.6 counted training days. These are the levels whose examples match them. */
@@ -69,7 +72,9 @@ export async function saveSettings(db: Db, patch: Partial<Settings>) {
 }
 
 /** Keys in the settings table that hold what is going on right now, not preferences. Never loaded as settings or backed up. */
-export const STATE_KEYS = ['timer', 'pending', 'clock'] as const;
+export const STATE_KEYS = ['timer', 'pending', 'clock', 'imported'] as const;
+/** Settings that belong to this phone: a credential, and access granted here. Not backed up, and a restore leaves them alone. */
+export const PHONE_KEYS = ['usdaKey', 'devices'] as const;
 
 /** A set being timed. `stoppedAt` is set once it is over and waiting for its reps. */
 export type SetClock = { exerciseId: number; startedAt: number; stoppedAt: number | null; warmup: boolean; weightKg: number | null };
@@ -102,6 +107,11 @@ export async function savePending(db: Db, p: Pending, today = toDay(new Date()))
   const all = [...others, ...(p.slots.length ? [p] : [])];
   await writeState(db, 'pending', all.length ? all : null);
 }
+
+/** Weigh-ins written from a scale, by day, to tell them from typed ones. */
+export const loadImported = async (db: Db): Promise<Record<Day, number>> => (await readState<Record<Day, number>>(db, 'imported')) ?? {};
+/** Days before `from` are never read again, so they are dropped. */
+export const saveImported = (db: Db, days: Record<Day, number>, from: Day) => writeState(db, 'imported', Object.fromEntries(Object.entries(days).filter(([d]) => d >= from)));
 
 export type BodyWeight = { day: Day; kg: number };
 

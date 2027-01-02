@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { DeviceCard } from '../../components/DeviceCard';
 import { DayCard, MicroCard } from '../../components/nutrition';
 import { useOverlays } from '../../components/overlays';
 import { WeekDays } from '../../components/WeekDays';
@@ -63,6 +64,8 @@ export default function Home() {
         <DayCard totals={todays.totals} targets={goals} />
       </Stat>
       {goals.kcal == null ? <TextButton label="Set calorie and macro goals" onPress={() => router.push('/setup')} style={{ paddingHorizontal: 8, marginBottom: -8 }} /> : null}
+
+      <DeviceCard day={day} onPress={() => router.navigate({ pathname: '/progress', params: { tab: 'activity', at: Date.now() } })} />
 
       {!schedule && settings.planPrompt ? (
         <Card style={{ gap: 6, paddingBottom: 10 }}>

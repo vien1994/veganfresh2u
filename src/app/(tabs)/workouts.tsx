@@ -8,15 +8,19 @@ import { LogExercise } from '../../components/workout/LogExercise';
 import { useExerciseSheets } from '../../components/workout/useExerciseSheets';
 import { workoutsBetween, type Plan } from '../../db/workouts';
 import { addDays, longDate, relativeDay, relativeDayInline } from '../../domain/dates';
+import { appName, formatHours, workoutName } from '../../domain/health';
 import { formatDuration } from '../../domain/units';
 import { useData } from '../../lib/data';
 import { useDayLog } from '../../lib/dayLog';
 import { askForExercises } from '../../lib/handoff';
 import { useLive } from '../../lib/live';
+import { useWatchWorkouts } from '../../lib/useDevices';
 import { useToday } from '../../lib/useToday';
 
 const sets = (n: number) => `${n} ${n === 1 ? 'set' : 'sets'}`;
 const exercises = (n: number) => `${n} ${n === 1 ? 'exercise' : 'exercises'}`;
+
+const clockTime = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 /** The training log, one day at a time. Everything saves as it is typed: nothing to start, finish or resume. */
 export default function Workouts() {
@@ -36,6 +40,7 @@ export default function Workouts() {
   const log = useDayLog(day);
   const { menu, edit, sheets } = useExerciseSheets(log, false);
   const earlier = useLive(() => workoutsBetween(db, '0000-01-01', addDays(today, -1)), [db, today]);
+  const watch = useWatchWorkouts(day);
   const logged = (log.data?.exercises ?? []).flatMap((x) => x.sets).filter((s) => !s.warmup);
 
   const add = () => {
@@ -80,6 +85,11 @@ export default function Workouts() {
           ))}
         </>
       )}
+      {watch.length ? (
+        <Section title="From your watch">
+          {watch.map((w) => <Row key={w.start} title={workoutName(w)} detail={[clockTime(w.start), formatHours(w.end - w.start), appName(w.app)].filter(Boolean).join(', ')} />)}
+        </Section>
+      ) : null}
       {day === today && earlier?.length ? (
         <Section title="Earlier">
           {earlier.slice(0, limit).map((w) => (

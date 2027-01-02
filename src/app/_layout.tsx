@@ -13,6 +13,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { OverlayProvider } from '../components/overlays';
 import { T } from '../components/ui';
 import { DataProvider, useData } from '../lib/data';
+import { DeviceSync } from '../lib/useDevices';
 import { ThemeContext, themes } from '../theme';
 
 void SplashScreen.preventAutoHideAsync();
@@ -52,6 +53,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <DataProvider fallback={(error) => <Startup error={error} />}>
         <Themed>
+          <DeviceSync />
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: 'transparent' } }}>
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="scan" options={{ animation: 'fade' }} />

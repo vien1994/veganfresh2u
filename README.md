@@ -11,13 +11,15 @@ npm install
 npx expo start          # open in Expo Go on your phone; closest to instant
 ```
 
+Expo Go has no Health Connect, so phone, watch and scale data needs a real build.
+
 Expo Go must match SDK 58. If the Play Store copy does not, plug the phone in and press `a`: the CLI installs the right one.
 
 ## Build an APK
 
 Push to `main` on GitHub. `.github/workflows/apk.yml` builds the app and attaches `tare.apk` to a new release. Open the release on your phone to install it.
 
-It runs on 64-bit phones only. For an older 32-bit one, add `armeabi-v7a` to `reactNativeArchitectures` there.
+It runs on 64-bit phones with Android 8 or newer. For an older 32-bit one, add `armeabi-v7a` to `reactNativeArchitectures` there.
 
 Or locally with Android Studio installed: `npx expo run:android --variant release`.
 
@@ -46,6 +48,8 @@ Rest alerts with the screen off need a real build. In Expo Go the timer only run
 - **Missing is not zero.** A nutrient nobody reported stays absent, and totals say how many foods listed it.
 - **History is frozen.** Each log entry copies its nutrients, so correcting a food never changes past days.
 - **Training is a log, not a session.** There is nothing to start, finish or resume: `logSet` adds a set to a day and saves it. Workouts and Timer share one day through `useDayLog`. Exercises without sets yet are kept aside as `pending`, so they never count as training.
+- **Phone, watch and scale data comes from Health Connect only**, and only for the kinds someone turned on (`settings.devices`). `healthSource.ts` is the one file that talks to it, and it only reads. Steps, sleep, heart rate and watch workouts are read when shown and never stored. Scale readings become weigh-ins; `weighInsToAdd` makes sure a typed weight wins and a deleted one stays deleted.
+- **`react-native-health-connect` stays on 5.2.0** until React Native is 0.89 or newer: version 6 needs it.
 - **Nothing is suggested.** The app shows what was logged and what the user set. No planned weights or reps, no projections, no smoothed numbers, no nudges. The one estimate is the calorie goal people ask for in setup or on Body info.
 - **Setup runs once, on a new install.** `setupDone` stays false until the questions are answered or skipped; any earlier data counts as done. Setup and Body info share `useBodyForm` and `goalForm`, so they always agree.
 - **Calorie goals** use the National Academies' 2023 energy equations (`energyNeed`), tested against their published tables. Speeds that would go under 1,200 or 1,500 calories are never offered, nor is losing weight when already underweight.
